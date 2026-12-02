@@ -1,6 +1,38 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
+import type {
+  Collaborator,
+  CreateCollaboratorInput,
+  UpdateCollaboratorInput
+} from '../shared/collaborator'
 import type { AppApi, CreateProjectInput, Project, UpdateProjectInput } from '../shared/project'
+import type {
+  CreateQuotationInput,
+  DeleteQuotationInput,
+  ProductSearchResult,
+  Quotation,
+  ShippingOption,
+  ShippingRequest
+} from '../shared/quotation'
+import type {
+  CollaboratorTask,
+  CollaboratorTaskInput,
+  DailyActivity,
+  DailyActivityInput,
+  CreateProjectCollaboratorInput,
+  MeetingReport,
+  MeetingReportInput,
+  ProjectCollaborator,
+  ProjectCollaboratorInput,
+  ProjectDocument,
+  ProjectExpense,
+  ProjectExpenseInput,
+  UpdateCollaboratorTaskInput,
+  UpdateDailyActivityInput,
+  UpdateMeetingReportInput,
+  UpdateProjectExpenseInput,
+  UploadProjectDocumentInput
+} from '../shared/project-workspace'
 
 // Custom APIs for renderer
 const api: AppApi = {
@@ -32,7 +64,267 @@ const api: AppApi = {
 
       return project
     }
+  },
+  collaborators: {
+    list: async (): Promise<Collaborator[]> => {
+      const collaborators: unknown = await ipcRenderer.invoke('collaborators:list')
+
+      if (!Array.isArray(collaborators) || !collaborators.every(isCollaborator)) {
+        throw new Error('A resposta do IPC collaborators:list tem um formato inválido.')
+      }
+
+      return collaborators
+    },
+    create: async (input: CreateCollaboratorInput): Promise<Collaborator> => {
+      const collaborator: unknown = await ipcRenderer.invoke('collaborators:create', input)
+
+      if (!isCollaborator(collaborator)) {
+        throw new Error('A resposta do IPC collaborators:create tem um formato inválido.')
+      }
+
+      return collaborator
+    },
+    update: async (input: UpdateCollaboratorInput): Promise<Collaborator> => {
+      const collaborator: unknown = await ipcRenderer.invoke('collaborators:update', input)
+
+      if (!isCollaborator(collaborator)) {
+        throw new Error('A resposta do IPC collaborators:update tem um formato inválido.')
+      }
+
+      return collaborator
+    }
+  },
+  projectWorkspace: {
+    team: {
+      list: async (projectId: number): Promise<ProjectCollaborator[]> => {
+        const collaborators: unknown = await ipcRenderer.invoke(
+          'project-collaborators:list',
+          projectId
+        )
+        if (!isArrayOf(collaborators, isProjectCollaborator)) {
+          throw new Error('A resposta do IPC project-collaborators:list é inválida.')
+        }
+        return collaborators
+      },
+      assign: async (input: ProjectCollaboratorInput): Promise<ProjectCollaborator[]> => {
+        const collaborators: unknown = await ipcRenderer.invoke(
+          'project-collaborators:assign',
+          input
+        )
+        if (!isArrayOf(collaborators, isProjectCollaborator)) {
+          throw new Error('A resposta do IPC project-collaborators:assign é inválida.')
+        }
+        return collaborators
+      },
+      create: async (input: CreateProjectCollaboratorInput): Promise<ProjectCollaborator[]> => {
+        const collaborators: unknown = await ipcRenderer.invoke(
+          'project-collaborators:create',
+          input
+        )
+        if (!isArrayOf(collaborators, isProjectCollaborator)) {
+          throw new Error('A resposta do IPC project-collaborators:create é inválida.')
+        }
+        return collaborators
+      },
+      remove: async (input: ProjectCollaboratorInput): Promise<void> => {
+        await ipcRenderer.invoke('project-collaborators:remove', input)
+      }
+    },
+    meetings: {
+      list: async (projectId: number): Promise<MeetingReport[]> => {
+        const reports: unknown = await ipcRenderer.invoke('meeting-reports:list', projectId)
+        if (!isArrayOf(reports, isMeetingReport)) {
+          throw new Error('A resposta do IPC meeting-reports:list é inválida.')
+        }
+        return reports
+      },
+      create: async (input: MeetingReportInput): Promise<MeetingReport> => {
+        const report: unknown = await ipcRenderer.invoke('meeting-reports:create', input)
+        if (!isMeetingReport(report)) {
+          throw new Error('A resposta do IPC meeting-reports:create é inválida.')
+        }
+        return report
+      },
+      update: async (input: UpdateMeetingReportInput): Promise<MeetingReport> => {
+        const report: unknown = await ipcRenderer.invoke('meeting-reports:update', input)
+        if (!isMeetingReport(report)) {
+          throw new Error('A resposta do IPC meeting-reports:update é inválida.')
+        }
+        return report
+      }
+    },
+    activities: {
+      list: async (projectId: number): Promise<DailyActivity[]> => {
+        const activities: unknown = await ipcRenderer.invoke('daily-activities:list', projectId)
+        if (!isArrayOf(activities, isDailyActivity)) {
+          throw new Error('A resposta do IPC daily-activities:list é inválida.')
+        }
+        return activities
+      },
+      create: async (input: DailyActivityInput): Promise<DailyActivity> => {
+        const activity: unknown = await ipcRenderer.invoke('daily-activities:create', input)
+        if (!isDailyActivity(activity)) {
+          throw new Error('A resposta do IPC daily-activities:create é inválida.')
+        }
+        return activity
+      },
+      update: async (input: UpdateDailyActivityInput): Promise<DailyActivity> => {
+        const activity: unknown = await ipcRenderer.invoke('daily-activities:update', input)
+        if (!isDailyActivity(activity)) {
+          throw new Error('A resposta do IPC daily-activities:update é inválida.')
+        }
+        return activity
+      }
+    },
+    documents: {
+      list: async (projectId: number): Promise<ProjectDocument[]> => {
+        const documents: unknown = await ipcRenderer.invoke('project-documents:list', projectId)
+        if (!isArrayOf(documents, isProjectDocument)) {
+          throw new Error('A resposta do IPC project-documents:list é inválida.')
+        }
+        return documents
+      },
+      upload: async (input: UploadProjectDocumentInput): Promise<ProjectDocument | null> => {
+        const document: unknown = await ipcRenderer.invoke('project-documents:upload', input)
+        if (document === null) return null
+        if (!isProjectDocument(document)) {
+          throw new Error('A resposta do IPC project-documents:upload é inválida.')
+        }
+        return document
+      },
+      open: async (documentId: number): Promise<void> => {
+        await ipcRenderer.invoke('project-documents:open', documentId)
+      }
+    },
+    expenses: {
+      list: async (projectId: number): Promise<ProjectExpense[]> => {
+        const expenses: unknown = await ipcRenderer.invoke('project-expenses:list', projectId)
+        if (!isArrayOf(expenses, isProjectExpense)) {
+          throw new Error('A resposta do IPC project-expenses:list é inválida.')
+        }
+        return expenses
+      },
+      create: async (input: ProjectExpenseInput): Promise<ProjectExpense> => {
+        const expense: unknown = await ipcRenderer.invoke('project-expenses:create', input)
+        if (!isProjectExpense(expense)) {
+          throw new Error('A resposta do IPC project-expenses:create é inválida.')
+        }
+        return expense
+      },
+      update: async (input: UpdateProjectExpenseInput): Promise<ProjectExpense> => {
+        const expense: unknown = await ipcRenderer.invoke('project-expenses:update', input)
+        if (!isProjectExpense(expense)) {
+          throw new Error('A resposta do IPC project-expenses:update é inválida.')
+        }
+        return expense
+      }
+    },
+    tasks: {
+      list: async (projectId: number): Promise<CollaboratorTask[]> => {
+        const tasks: unknown = await ipcRenderer.invoke('collaborator-tasks:list', projectId)
+        if (!isArrayOf(tasks, isCollaboratorTask)) {
+          throw new Error('A resposta do IPC collaborator-tasks:list é inválida.')
+        }
+        return tasks
+      },
+      create: async (input: CollaboratorTaskInput): Promise<CollaboratorTask> => {
+        const task: unknown = await ipcRenderer.invoke('collaborator-tasks:create', input)
+        if (!isCollaboratorTask(task)) {
+          throw new Error('A resposta do IPC collaborator-tasks:create é inválida.')
+        }
+        return task
+      },
+      update: async (input: UpdateCollaboratorTaskInput): Promise<CollaboratorTask> => {
+        const task: unknown = await ipcRenderer.invoke('collaborator-tasks:update', input)
+        if (!isCollaboratorTask(task)) {
+          throw new Error('A resposta do IPC collaborator-tasks:update é inválida.')
+        }
+        return task
+      }
+    }
+  },
+  quotations: {
+    list: async (projectId: number): Promise<Quotation[]> => {
+      const quotations: unknown = await ipcRenderer.invoke('quotations:list', projectId)
+      if (!isArrayOf(quotations, isQuotation)) {
+        throw new Error('A resposta do IPC quotations:list é inválida.')
+      }
+      return quotations
+    },
+    create: async (input: CreateQuotationInput): Promise<Quotation> => {
+      const quotation: unknown = await ipcRenderer.invoke('quotations:create', input)
+      if (!isQuotation(quotation)) {
+        throw new Error('A resposta do IPC quotations:create é inválida.')
+      }
+      return quotation
+    },
+    delete: async (input: DeleteQuotationInput): Promise<void> => {
+      await ipcRenderer.invoke('quotations:delete', input)
+    },
+    searchProducts: async (query: string): Promise<ProductSearchResult[]> => {
+      const products: unknown = await ipcRenderer.invoke('quotations:search', query)
+      if (!isArrayOf(products, isProductSearchResult)) {
+        throw new Error('A resposta do IPC quotations:search é inválida.')
+      }
+      return products
+    },
+    calculateShipping: async (input: ShippingRequest): Promise<ShippingOption[]> => {
+      const options: unknown = await ipcRenderer.invoke('quotations:shipping', input)
+      if (!isArrayOf(options, isShippingOption)) {
+        throw new Error('A resposta do IPC quotations:shipping é inválida.')
+      }
+      return options
+    }
   }
+}
+
+function isQuotation(value: unknown): value is Quotation {
+  if (typeof value !== 'object' || value === null) return false
+  const quotation = value as Record<string, unknown>
+  return (
+    isPositiveId(quotation.id) &&
+    isPositiveId(quotation.project_id) &&
+    typeof quotation.product_name === 'string' &&
+    typeof quotation.platform === 'string' &&
+    typeof quotation.product_price === 'number' &&
+    Number.isFinite(quotation.product_price) &&
+    typeof quotation.shipping_cost === 'number' &&
+    Number.isFinite(quotation.shipping_cost) &&
+    typeof quotation.total_cost === 'number' &&
+    Number.isFinite(quotation.total_cost) &&
+    typeof quotation.delivery_cep === 'string' &&
+    typeof quotation.url === 'string' &&
+    typeof quotation.status === 'string' &&
+    typeof quotation.created_at === 'string'
+  )
+}
+
+function isProductSearchResult(value: unknown): value is ProductSearchResult {
+  if (typeof value !== 'object' || value === null) return false
+  const product = value as Record<string, unknown>
+  return (
+    typeof product.title === 'string' &&
+    typeof product.price === 'number' &&
+    Number.isFinite(product.price) &&
+    typeof product.link === 'string' &&
+    typeof product.store === 'string' &&
+    (product.thumbnail === null || typeof product.thumbnail === 'string')
+  )
+}
+
+function isShippingOption(value: unknown): value is ShippingOption {
+  if (typeof value !== 'object' || value === null) return false
+  const option = value as Record<string, unknown>
+  return (
+    typeof option.service_id === 'number' &&
+    Number.isSafeInteger(option.service_id) &&
+    typeof option.service_name === 'string' &&
+    typeof option.carrier === 'string' &&
+    typeof option.price === 'number' &&
+    Number.isFinite(option.price) &&
+    (option.delivery_days === null ||
+      (typeof option.delivery_days === 'number' && Number.isFinite(option.delivery_days)))
+  )
 }
 
 function isProject(value: unknown): value is Project {
@@ -49,6 +341,121 @@ function isProject(value: unknown): value is Project {
     typeof project.created_at === 'string' &&
     typeof project.updated_at === 'string'
   )
+}
+
+function isCollaborator(value: unknown): value is Collaborator {
+  if (typeof value !== 'object' || value === null) return false
+
+  const collaborator = value as Record<string, unknown>
+  return (
+    typeof collaborator.id === 'number' &&
+    Number.isSafeInteger(collaborator.id) &&
+    collaborator.id > 0 &&
+    typeof collaborator.name === 'string' &&
+    typeof collaborator.email === 'string' &&
+    typeof collaborator.role === 'string' &&
+    typeof collaborator.default_hourly_rate === 'number' &&
+    Number.isFinite(collaborator.default_hourly_rate) &&
+    collaborator.default_hourly_rate >= 0 &&
+    typeof collaborator.is_active === 'boolean'
+  )
+}
+
+function isProjectCollaborator(value: unknown): value is ProjectCollaborator {
+  if (typeof value !== 'object' || value === null) return false
+
+  const collaborator = value as Record<string, unknown>
+  return isCollaborator(value) && typeof collaborator.assigned_at === 'string'
+}
+
+function isMeetingReport(value: unknown): value is MeetingReport {
+  if (typeof value !== 'object' || value === null) return false
+  const report = value as Record<string, unknown>
+  return (
+    isPositiveId(report.id) &&
+    isPositiveId(report.project_id) &&
+    typeof report.meeting_date === 'string' &&
+    typeof report.title === 'string' &&
+    typeof report.report === 'string' &&
+    typeof report.created_at === 'string' &&
+    typeof report.updated_at === 'string'
+  )
+}
+
+function isDailyActivity(value: unknown): value is DailyActivity {
+  if (typeof value !== 'object' || value === null) return false
+  const activity = value as Record<string, unknown>
+  return (
+    isPositiveId(activity.id) &&
+    isPositiveId(activity.project_id) &&
+    (activity.collaborator_id === null || isPositiveId(activity.collaborator_id)) &&
+    (activity.collaborator_name === null || typeof activity.collaborator_name === 'string') &&
+    typeof activity.activity_date === 'string' &&
+    typeof activity.description === 'string' &&
+    typeof activity.created_at === 'string' &&
+    typeof activity.updated_at === 'string'
+  )
+}
+
+function isProjectDocument(value: unknown): value is ProjectDocument {
+  if (typeof value !== 'object' || value === null) return false
+  const document = value as Record<string, unknown>
+  return (
+    isPositiveId(document.id) &&
+    isPositiveId(document.project_id) &&
+    (document.collaborator_id === null || isPositiveId(document.collaborator_id)) &&
+    (document.collaborator_name === null || typeof document.collaborator_name === 'string') &&
+    (document.daily_activity_id === null || isPositiveId(document.daily_activity_id)) &&
+    typeof document.original_name === 'string' &&
+    typeof document.mime_type === 'string' &&
+    typeof document.file_size === 'number' &&
+    Number.isSafeInteger(document.file_size) &&
+    document.file_size >= 0 &&
+    typeof document.uploaded_at === 'string'
+  )
+}
+
+function isProjectExpense(value: unknown): value is ProjectExpense {
+  if (typeof value !== 'object' || value === null) return false
+  const expense = value as Record<string, unknown>
+  return (
+    isPositiveId(expense.id) &&
+    isPositiveId(expense.project_id) &&
+    typeof expense.expense_date === 'string' &&
+    (expense.expense_type === 'supply' || expense.expense_type === 'third_party') &&
+    typeof expense.description === 'string' &&
+    typeof expense.justification === 'string' &&
+    typeof expense.amount === 'number' &&
+    Number.isFinite(expense.amount) &&
+    expense.amount >= 0 &&
+    (expense.third_party_name === null || typeof expense.third_party_name === 'string') &&
+    typeof expense.created_at === 'string' &&
+    typeof expense.updated_at === 'string'
+  )
+}
+
+function isCollaboratorTask(value: unknown): value is CollaboratorTask {
+  if (typeof value !== 'object' || value === null) return false
+  const task = value as Record<string, unknown>
+  return (
+    isPositiveId(task.id) &&
+    isPositiveId(task.project_id) &&
+    isPositiveId(task.collaborator_id) &&
+    typeof task.title === 'string' &&
+    typeof task.description === 'string' &&
+    typeof task.due_date === 'string' &&
+    (task.status === 'pending' || task.status === 'in_progress' || task.status === 'completed') &&
+    typeof task.created_at === 'string' &&
+    typeof task.updated_at === 'string'
+  )
+}
+
+function isArrayOf<T>(value: unknown, isItem: (item: unknown) => item is T): value is T[] {
+  return Array.isArray(value) && value.every(isItem)
+}
+
+function isPositiveId(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
 }
 
 // Use `contextBridge` APIs to expose Electron APIs to

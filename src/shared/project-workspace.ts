@@ -1,0 +1,163 @@
+import type { Collaborator, CreateCollaboratorInput } from './collaborator'
+
+export interface ProjectCollaborator extends Collaborator {
+  assigned_at: string
+}
+
+export interface ProjectCollaboratorInput {
+  project_id: number
+  collaborator_id: number
+}
+
+export interface CreateProjectCollaboratorInput extends CreateCollaboratorInput {
+  project_id: number
+}
+
+export interface MeetingReport {
+  id: number
+  project_id: number
+  meeting_date: string
+  title: string
+  report: string
+  created_at: string
+  updated_at: string
+}
+
+export interface MeetingReportInput {
+  project_id: number
+  meeting_date: string
+  title: string
+  report: string
+}
+
+export interface UpdateMeetingReportInput extends MeetingReportInput {
+  id: number
+}
+
+export interface DailyActivity {
+  id: number
+  project_id: number
+  collaborator_id: number | null
+  collaborator_name: string | null
+  activity_date: string
+  description: string
+  created_at: string
+  updated_at: string
+}
+
+export interface DailyActivityInput {
+  project_id: number
+  collaborator_id: number | null
+  activity_date: string
+  description: string
+}
+
+export interface UpdateDailyActivityInput extends DailyActivityInput {
+  id: number
+}
+
+export interface ProjectDocument {
+  id: number
+  project_id: number
+  collaborator_id: number | null
+  collaborator_name: string | null
+  daily_activity_id: number | null
+  original_name: string
+  mime_type: string
+  file_size: number
+  uploaded_at: string
+}
+
+export interface UploadProjectDocumentInput {
+  project_id: number
+  collaborator_id: number | null
+  daily_activity_id: number | null
+}
+
+export interface ProjectExpense {
+  id: number
+  project_id: number
+  expense_date: string
+  expense_type: 'supply' | 'third_party'
+  description: string
+  justification: string
+  amount: number
+  third_party_name: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface ProjectExpenseInput {
+  project_id: number
+  expense_date: string
+  expense_type: 'supply' | 'third_party'
+  description: string
+  justification: string
+  amount: number
+  third_party_name: string | null
+}
+
+export interface UpdateProjectExpenseInput extends ProjectExpenseInput {
+  id: number
+}
+
+export type CollaboratorTaskStatus = 'pending' | 'in_progress' | 'completed'
+
+export interface CollaboratorTask {
+  id: number
+  project_id: number
+  collaborator_id: number
+  title: string
+  description: string
+  due_date: string
+  status: CollaboratorTaskStatus
+  created_at: string
+  updated_at: string
+}
+
+export interface CollaboratorTaskInput {
+  project_id: number
+  collaborator_id: number
+  title: string
+  description: string
+  due_date: string
+  status: CollaboratorTaskStatus
+}
+
+export interface UpdateCollaboratorTaskInput extends CollaboratorTaskInput {
+  id: number
+}
+
+export interface ProjectWorkspaceApi {
+  team: {
+    list: (projectId: number) => Promise<ProjectCollaborator[]>
+    assign: (input: ProjectCollaboratorInput) => Promise<ProjectCollaborator[]>
+    create: (input: CreateProjectCollaboratorInput) => Promise<ProjectCollaborator[]>
+    remove: (input: ProjectCollaboratorInput) => Promise<void>
+  }
+  meetings: {
+    list: (projectId: number) => Promise<MeetingReport[]>
+    create: (input: MeetingReportInput) => Promise<MeetingReport>
+    update: (input: UpdateMeetingReportInput) => Promise<MeetingReport>
+  }
+  activities: {
+    list: (projectId: number) => Promise<DailyActivity[]>
+    create: (input: DailyActivityInput) => Promise<DailyActivity>
+    update: (input: UpdateDailyActivityInput) => Promise<DailyActivity>
+  }
+  documents: {
+    list: (projectId: number) => Promise<ProjectDocument[]>
+    upload: (input: UploadProjectDocumentInput) => Promise<ProjectDocument | null>
+    open: (documentId: number) => Promise<void>
+  }
+  expenses: {
+    list: (projectId: number) => Promise<ProjectExpense[]>
+    create: (input: ProjectExpenseInput) => Promise<ProjectExpense>
+    update: (input: UpdateProjectExpenseInput) => Promise<ProjectExpense>
+  }
+  tasks: {
+    list: (projectId: number) => Promise<CollaboratorTask[]>
+    create: (input: CollaboratorTaskInput) => Promise<CollaboratorTask>
+    update: (input: UpdateCollaboratorTaskInput) => Promise<CollaboratorTask>
+  }
+}

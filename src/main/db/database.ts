@@ -4,8 +4,18 @@ import { app } from 'electron'
 import Database from 'better-sqlite3'
 import { join } from 'node:path'
 import initialMigration from './migrations/001_init.sql?raw'
+import collaboratorsMigration from './migrations/002_collaborators.sql?raw'
+import projectWorkspaceMigration from './migrations/003_project_workspace.sql?raw'
+import collaboratorTasksMigration from './migrations/004_collaborator_tasks.sql?raw'
+import quotationsMigration from './migrations/005_quotations.sql?raw'
 
-const migrations = [{ name: '001_init.sql', sql: initialMigration }]
+const migrations = [
+  { name: '001_init.sql', sql: initialMigration },
+  { name: '002_collaborators.sql', sql: collaboratorsMigration },
+  { name: '003_project_workspace.sql', sql: projectWorkspaceMigration },
+  { name: '004_collaborator_tasks.sql', sql: collaboratorTasksMigration },
+  { name: '005_quotations.sql', sql: quotationsMigration }
+]
 
 export function initializeDatabase(): Database.Database {
   const database = new Database(join(app.getPath('userData'), 'gestor.db'))

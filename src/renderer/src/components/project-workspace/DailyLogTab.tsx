@@ -1,0 +1,356 @@
+import { useMemo, useState } from 'react'
+import type {
+  ProjectCollaborator,
+  DailyActivity,
+  DailyActivityInput,
+  ProjectDocument,
+  UpdateDailyActivityInput,
+  UploadProjectDocumentInput
+} from '../../../../shared/project-workspace'
+
+interface DailyLogTabProps {
+  projectId: number
+  team: ProjectCollaborator[]
+  activities: DailyActivity[]
+  documents: ProjectDocument[]
+  isSaving: boolean
+  isUploading: boolean
+  onSave: (input: DailyActivityInput | UpdateDailyActivityInput) => Promise<void>
+  onUploadDocument: (input: UploadProjectDocumentInput) => Promise<void>
+  onOpenDocument: (documentId: number) => Promise<void>
+}
+
+function getToday(): string {
+  const today = new Date()
+  const month = String(today.getMonth() + 1).padStart(2, '0')
+  const day = String(today.getDate()).padStart(2, '0')
+  return `${today.getFullYear()}-${month}-${day}`
+}
+
+function formatDate(value: string): string {
+  const [year, month, day] = value.split('-')
+  return `${day}/${month}/${year}`
+}
+
+function formatFileSize(fileSize: number): string {
+  if (fileSize < 1024) return `${fileSize} bytes`
+  return `${(fileSize / 1024).toFixed(1)} KB`
+}
+
+export function DailyLogTab({
+  projectId,
+  team,
+  activities,
+  documents,
+  isSaving,
+  isUploading,
+  onSave,
+  onUploadDocument,
+  onOpenDocument
+}: DailyLogTabProps): React.JSX.Element {
+  const [editingActivity, setEditingActivity] = useState<DailyActivity | null>(null)
+  const [activityDate, setActivityDate] = useState(getToday)
+  const [activityDescription, setActivityDescription] = useState('')
+  const [activityCollaboratorId, setActivityCollaboratorId] = useState<number | null>(null)
+  const [filterCollaboratorId, setFilterCollaboratorId] = useState('')
+  const [documentCollaboratorId, setDocumentCollaboratorId] = useState('')
+  const [documentActivityId, setDocumentActivityId] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [documentError, setDocumentError] = useState<string | null>(null)
+
+  const filteredActivities = useMemo(
+    () =>
+      activities.filter(
+        (activity) =>
+          filterCollaboratorId === '' || activity.collaborator_id === Number(filterCollaboratorId)
+      ),
+    [activities, filterCollaboratorId]
+  )
+
+  function resetForm(): void {
+    setEditingActivity(null)
+    setActivityDate(getToday())
+    setActivityDescription('')
+    setActivityCollaboratorId(null)
+    setError(null)
+  }
+
+  function openEditForm(activity: DailyActivity): void {
+    setEditingActivity(activity)
+    setActivityDate(activity.activity_date)
+    setActivityDescription(activity.description)
+    setActivityCollaboratorId(activity.collaborator_id)
+    setError(null)
+  }
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault()
+    setError(null)
+
+    try {
+      const input = {
+        project_id: projectId,
+        collaborator_id: activityCollaboratorId,
+        activity_date: activityDate,
+        description: activityDescription.trim()
+      }
+      await onSave(editingActivity ? { ...input, id: editingActivity.id } : input)
+      resetForm()
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : 'Não foi possível salvar o registro diário. Tente novamente.'
+      )
+    }
+  }
+
+  async function handleUpload(): Promise<void> {
+    setDocumentError(null)
+    try {
+      const input: UploadProjectDocumentInput = {
+        project_id: projectId,
+        collaborator_id: documentCollaboratorId === '' ? null : Number(documentCollaboratorId),
+        daily_activity_id: documentActivityId === '' ? null : Number(documentActivityId)
+      }
+      await onUploadDocument(input)
+    } catch (cause) {
+      setDocumentError(
+        cause instanceof Error
+          ? cause.message
+          : 'Não foi possível enviar o documento. Tente novamente.'
+      )
+    }
+  }
+
+  async function handleOpenDocument(documentId: number): Promise<void> {
+    setDocumentError(null)
+    try {
+      await onOpenDocument(documentId)
+    } catch (cause) {
+      setDocumentError(
+        cause instanceof Error ? cause.message : 'Não foi possível abrir o documento selecionado.'
+      )
+    }
+  }
+
+  return (
+    <div className="daily-log-sections">
+      <section className="projects-panel" aria-labelledby="daily-log-heading">
+        <div className="panel-heading workspace-panel-heading">
+          <div>
+            <h3 id="daily-log-heading">Diário do projeto</h3>
+            <p>Consulte o que foi feito em cada data e por cada colaborador.</p>
+          </div>
+        </div>
+
+        <form className="workspace-form" onSubmit={handleSubmit}>
+          <h4>{editingActivity ? 'Editar registro' : 'Registrar atividade'}</h4>
+          <div className="workspace-form-grid">
+            <div className="form-field">
+              <label htmlFor="activity-date">Data</label>
+              <input
+                id="activity-date"
+                type="date"
+                value={activityDate}
+                onChange={(event) => setActivityDate(event.target.value)}
+                required
+                disabled={isSaving}
+              />
+            </div>
+            <div className="form-field">
+              <label htmlFor="activity-collaborator">Colaborador</label>
+              <select
+                id="activity-collaborator"
+                value={activityCollaboratorId ?? ''}
+                onChange={(event) =>
+                  setActivityCollaboratorId(
+                    event.target.value === '' ? null : Number(event.target.value)
+                  )
+                }
+                disabled={isSaving}
+              >
+                <option value="">Atividade geral do projeto</option>
+                {team.map((collaborator) => (
+                  <option key={collaborator.id} value={collaborator.id}>
+                    {collaborator.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div className="form-field">
+            <label htmlFor="activity-description">O que foi feito</label>
+            <textarea
+              id="activity-description"
+              rows={4}
+              value={activityDescription}
+              onChange={(event) => setActivityDescription(event.target.value)}
+              required
+              disabled={isSaving}
+            />
+          </div>
+          {error && (
+            <p className="form-error" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="workspace-form-actions">
+            {editingActivity && (
+              <button
+                className="secondary-button"
+                type="button"
+                disabled={isSaving}
+                onClick={resetForm}
+              >
+                Cancelar edição
+              </button>
+            )}
+            <button className="primary-button" type="submit" disabled={isSaving}>
+              {isSaving
+                ? 'Salvando...'
+                : editingActivity
+                  ? 'Salvar alterações'
+                  : 'Registrar atividade'}
+            </button>
+          </div>
+        </form>
+
+        <div className="daily-filter">
+          <label htmlFor="activity-filter">Filtrar por colaborador</label>
+          <select
+            id="activity-filter"
+            value={filterCollaboratorId}
+            onChange={(event) => setFilterCollaboratorId(event.target.value)}
+          >
+            <option value="">Toda a equipe</option>
+            {team.map((collaborator) => (
+              <option key={collaborator.id} value={collaborator.id}>
+                {collaborator.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {filteredActivities.length === 0 ? (
+          <p className="notice empty-notice">Nenhuma atividade registrada neste filtro.</p>
+        ) : (
+          <div className="table-wrapper">
+            <table className="workspace-table daily-activities-table">
+              <thead>
+                <tr>
+                  <th scope="col">Data</th>
+                  <th scope="col">Colaborador</th>
+                  <th scope="col">O que foi feito</th>
+                  <th scope="col">Ações</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredActivities.map((activity) => (
+                  <tr key={activity.id}>
+                    <td>
+                      <time dateTime={activity.activity_date}>
+                        {formatDate(activity.activity_date)}
+                      </time>
+                    </td>
+                    <td>{activity.collaborator_name ?? 'Projeto'}</td>
+                    <td className="activity-description">{activity.description}</td>
+                    <td>
+                      <button
+                        className="secondary-button"
+                        type="button"
+                        onClick={() => openEditForm(activity)}
+                      >
+                        Editar
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section className="projects-panel" aria-labelledby="documents-heading">
+        <div className="panel-heading">
+          <h3 id="documents-heading">Documentos do projeto</h3>
+          <p>Os arquivos são copiados para a pasta local de dados do aplicativo.</p>
+        </div>
+        <div className="document-upload-controls">
+          <div className="form-field">
+            <label htmlFor="document-collaborator">Vincular ao colaborador</label>
+            <select
+              id="document-collaborator"
+              value={documentCollaboratorId}
+              onChange={(event) => setDocumentCollaboratorId(event.target.value)}
+              disabled={isUploading}
+            >
+              <option value="">Sem colaborador específico</option>
+              {team.map((collaborator) => (
+                <option key={collaborator.id} value={collaborator.id}>
+                  {collaborator.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="form-field">
+            <label htmlFor="document-activity">Vincular à atividade</label>
+            <select
+              id="document-activity"
+              value={documentActivityId}
+              onChange={(event) => setDocumentActivityId(event.target.value)}
+              disabled={isUploading}
+            >
+              <option value="">Sem atividade específica</option>
+              {activities.map((activity) => (
+                <option key={activity.id} value={activity.id}>
+                  {formatDate(activity.activity_date)} — {activity.description.slice(0, 60)}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button
+            className="primary-button"
+            type="button"
+            disabled={isUploading}
+            onClick={handleUpload}
+          >
+            {isUploading ? 'Enviando...' : 'Selecionar e enviar documento'}
+          </button>
+        </div>
+        {documentError && (
+          <p className="notice error-notice" role="alert">
+            {documentError}
+          </p>
+        )}
+        {documents.length === 0 ? (
+          <p className="notice empty-notice">Nenhum documento enviado para este projeto.</p>
+        ) : (
+          <ul className="document-list">
+            {documents.map((document) => (
+              <li key={document.id}>
+                <div>
+                  <strong>{document.original_name}</strong>
+                  <span>
+                    {document.collaborator_name
+                      ? `De ${document.collaborator_name}`
+                      : 'Documento do projeto'}{' '}
+                    · {formatFileSize(document.file_size)}
+                  </span>
+                </div>
+                <button
+                  className="secondary-button"
+                  type="button"
+                  onClick={() => handleOpenDocument(document.id)}
+                >
+                  Abrir
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  )
+}

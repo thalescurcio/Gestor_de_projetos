@@ -1,0 +1,317 @@
+import { useEffect, useMemo, useState } from 'react'
+import type { Collaborator, CreateCollaboratorInput } from '../../../shared/collaborator'
+import type {
+  CollaboratorTask,
+  CollaboratorTaskInput,
+  DailyActivity,
+  DailyActivityInput,
+  MeetingReport,
+  MeetingReportInput,
+  ProjectCollaborator,
+  ProjectDocument,
+  ProjectExpense,
+  ProjectExpenseInput,
+  UpdateCollaboratorTaskInput,
+  UpdateDailyActivityInput,
+  UpdateMeetingReportInput,
+  UpdateProjectExpenseInput,
+  UploadProjectDocumentInput
+} from '../../../shared/project-workspace'
+
+interface UseProjectWorkspaceResult {
+  team: ProjectCollaborator[]
+  availableCollaborators: Collaborator[]
+  meetings: MeetingReport[]
+  activities: DailyActivity[]
+  documents: ProjectDocument[]
+  expenses: ProjectExpense[]
+  tasks: CollaboratorTask[]
+  isLoading: boolean
+  isSaving: boolean
+  isUploading: boolean
+  error: string | null
+  assignCollaborator: (collaboratorId: number) => Promise<void>
+  createCollaborator: (input: CreateCollaboratorInput) => Promise<void>
+  removeCollaborator: (collaboratorId: number) => Promise<void>
+  createMeeting: (input: MeetingReportInput) => Promise<void>
+  updateMeeting: (input: UpdateMeetingReportInput) => Promise<void>
+  createActivity: (input: DailyActivityInput) => Promise<void>
+  updateActivity: (input: UpdateDailyActivityInput) => Promise<void>
+  uploadDocument: (input: UploadProjectDocumentInput) => Promise<void>
+  openDocument: (documentId: number) => Promise<void>
+  createExpense: (input: ProjectExpenseInput) => Promise<void>
+  updateExpense: (input: UpdateProjectExpenseInput) => Promise<void>
+  createTask: (input: CollaboratorTaskInput) => Promise<void>
+  updateTask: (input: UpdateCollaboratorTaskInput) => Promise<void>
+}
+
+function sortByDateDescending<
+  T extends {
+    id: number
+    activity_date?: string
+    meeting_date?: string
+    expense_date?: string
+    uploaded_at?: string
+  }
+>(items: T[], dateKey: 'activity_date' | 'meeting_date' | 'expense_date' | 'uploaded_at'): T[] {
+  return [...items].sort((first, second) => {
+    const firstDate = first[dateKey] ?? ''
+    const secondDate = second[dateKey] ?? ''
+    return secondDate.localeCompare(firstDate) || second.id - first.id
+  })
+}
+
+function sortTasksByDueDate(tasks: CollaboratorTask[]): CollaboratorTask[] {
+  return [...tasks].sort(
+    (first, second) => first.due_date.localeCompare(second.due_date) || first.id - second.id
+  )
+}
+
+export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResult {
+  const [team, setTeam] = useState<ProjectCollaborator[]>([])
+  const [allCollaborators, setAllCollaborators] = useState<Collaborator[]>([])
+  const [meetings, setMeetings] = useState<MeetingReport[]>([])
+  const [activities, setActivities] = useState<DailyActivity[]>([])
+  const [documents, setDocuments] = useState<ProjectDocument[]>([])
+  const [expenses, setExpenses] = useState<ProjectExpense[]>([])
+  const [tasks, setTasks] = useState<CollaboratorTask[]>([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [isSaving, setIsSaving] = useState(false)
+  const [isUploading, setIsUploading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let isActive = true
+
+    Promise.all([
+      window.api.collaborators.list(),
+      window.api.projectWorkspace.team.list(projectId),
+      window.api.projectWorkspace.meetings.list(projectId),
+      window.api.projectWorkspace.activities.list(projectId),
+      window.api.projectWorkspace.documents.list(projectId),
+      window.api.projectWorkspace.expenses.list(projectId),
+      window.api.projectWorkspace.tasks.list(projectId)
+    ])
+      .then(
+        ([
+          collaborators,
+          loadedTeam,
+          loadedMeetings,
+          loadedActivities,
+          loadedDocuments,
+          loadedExpenses,
+          loadedTasks
+        ]) => {
+          if (!isActive) return
+          setAllCollaborators(collaborators)
+          setTeam(loadedTeam)
+          setMeetings(sortByDateDescending(loadedMeetings, 'meeting_date'))
+          setActivities(sortByDateDescending(loadedActivities, 'activity_date'))
+          setDocuments(sortByDateDescending(loadedDocuments, 'uploaded_at'))
+          setExpenses(sortByDateDescending(loadedExpenses, 'expense_date'))
+          setTasks(sortTasksByDueDate(loadedTasks))
+        }
+      )
+      .catch((cause: unknown) => {
+        if (!isActive) return
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : 'Ocorreu um erro inesperado ao carregar os dados deste projeto.'
+        )
+      })
+      .finally(() => {
+        if (isActive) setIsLoading(false)
+      })
+
+    return () => {
+      isActive = false
+    }
+  }, [projectId])
+
+  const availableCollaborators = useMemo(() => {
+    const assignedIds = new Set(team.map((collaborator) => collaborator.id))
+    return allCollaborators.filter(
+      (collaborator) => collaborator.is_active && !assignedIds.has(collaborator.id)
+    )
+  }, [allCollaborators, team])
+
+  async function assignCollaborator(collaboratorId: number): Promise<void> {
+    setIsSaving(true)
+    try {
+      const updatedTeam = await window.api.projectWorkspace.team.assign({
+        project_id: projectId,
+        collaborator_id: collaboratorId
+      })
+      setTeam(updatedTeam)
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  async function removeCollaborator(collaboratorId: number): Promise<void> {
+    setIsSaving(true)
+    try {
+      await window.api.projectWorkspace.team.remove({
+        project_id: projectId,
+        collaborator_id: collaboratorId
+      })
+      setTeam((current) => current.filter((collaborator) => collaborator.id !== collaboratorId))
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  async function createCollaborator(input: CreateCollaboratorInput): Promise<void> {
+    setIsSaving(true)
+    try {
+      const updatedTeam = await window.api.projectWorkspace.team.create({
+        ...input,
+        project_id: projectId
+      })
+      setTeam(updatedTeam)
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  async function createMeeting(input: MeetingReportInput): Promise<void> {
+    setIsSaving(true)
+    try {
+      const meeting = await window.api.projectWorkspace.meetings.create(input)
+      setMeetings((current) => sortByDateDescending([...current, meeting], 'meeting_date'))
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  async function updateMeeting(input: UpdateMeetingReportInput): Promise<void> {
+    setIsSaving(true)
+    try {
+      const meeting = await window.api.projectWorkspace.meetings.update(input)
+      setMeetings((current) =>
+        sortByDateDescending(
+          current.map((item) => (item.id === meeting.id ? meeting : item)),
+          'meeting_date'
+        )
+      )
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  async function createActivity(input: DailyActivityInput): Promise<void> {
+    setIsSaving(true)
+    try {
+      const activity = await window.api.projectWorkspace.activities.create(input)
+      setActivities((current) => sortByDateDescending([...current, activity], 'activity_date'))
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  async function updateActivity(input: UpdateDailyActivityInput): Promise<void> {
+    setIsSaving(true)
+    try {
+      const activity = await window.api.projectWorkspace.activities.update(input)
+      setActivities((current) =>
+        sortByDateDescending(
+          current.map((item) => (item.id === activity.id ? activity : item)),
+          'activity_date'
+        )
+      )
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  async function uploadDocument(input: UploadProjectDocumentInput): Promise<void> {
+    setIsUploading(true)
+    try {
+      const document = await window.api.projectWorkspace.documents.upload(input)
+      if (document) {
+        setDocuments((current) => sortByDateDescending([...current, document], 'uploaded_at'))
+      }
+    } finally {
+      setIsUploading(false)
+    }
+  }
+
+  async function openDocument(documentId: number): Promise<void> {
+    await window.api.projectWorkspace.documents.open(documentId)
+  }
+
+  async function createExpense(input: ProjectExpenseInput): Promise<void> {
+    setIsSaving(true)
+    try {
+      const expense = await window.api.projectWorkspace.expenses.create(input)
+      setExpenses((current) => sortByDateDescending([...current, expense], 'expense_date'))
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  async function updateExpense(input: UpdateProjectExpenseInput): Promise<void> {
+    setIsSaving(true)
+    try {
+      const expense = await window.api.projectWorkspace.expenses.update(input)
+      setExpenses((current) =>
+        sortByDateDescending(
+          current.map((item) => (item.id === expense.id ? expense : item)),
+          'expense_date'
+        )
+      )
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  async function createTask(input: CollaboratorTaskInput): Promise<void> {
+    setIsSaving(true)
+    try {
+      const task = await window.api.projectWorkspace.tasks.create(input)
+      setTasks((current) => sortTasksByDueDate([...current, task]))
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  async function updateTask(input: UpdateCollaboratorTaskInput): Promise<void> {
+    setIsSaving(true)
+    try {
+      const task = await window.api.projectWorkspace.tasks.update(input)
+      setTasks((current) =>
+        sortTasksByDueDate(current.map((item) => (item.id === task.id ? task : item)))
+      )
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  return {
+    team,
+    availableCollaborators,
+    meetings,
+    activities,
+    documents,
+    expenses,
+    tasks,
+    isLoading,
+    isSaving,
+    isUploading,
+    error,
+    assignCollaborator,
+    createCollaborator,
+    removeCollaborator,
+    createMeeting,
+    updateMeeting,
+    createActivity,
+    updateActivity,
+    uploadDocument,
+    openDocument,
+    createExpense,
+    updateExpense,
+    createTask,
+    updateTask
+  }
+}

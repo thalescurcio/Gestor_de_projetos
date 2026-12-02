@@ -1,0 +1,126 @@
+import { useState } from 'react'
+import type { Project } from '../../../shared/project'
+import { useProjectWorkspace } from '../hooks/useProjectWorkspace'
+import { DailyLogTab } from './project-workspace/DailyLogTab'
+import { MeetingReportsTab } from './project-workspace/MeetingReportsTab'
+import { ProjectExpensesTab } from './project-workspace/ProjectExpensesTab'
+import { PartQuotationsTab } from './project-workspace/PartQuotationsTab'
+import { ProjectTeamTab } from './project-workspace/ProjectTeamTab'
+
+type WorkspaceTab = 'team' | 'meetings' | 'daily-log' | 'expenses' | 'quotations'
+
+interface ProjectWorkspaceProps {
+  project: Project
+  onBack: () => void
+}
+
+const tabs: { id: WorkspaceTab; label: string }[] = [
+  { id: 'team', label: 'Equipe' },
+  { id: 'meetings', label: 'Reuniões' },
+  { id: 'daily-log', label: 'Diário' },
+  { id: 'expenses', label: 'Despesas' },
+  { id: 'quotations', label: 'Cotações de Peças' }
+]
+
+export function ProjectWorkspace({ project, onBack }: ProjectWorkspaceProps): React.JSX.Element {
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>('team')
+  const workspace = useProjectWorkspace(project.id)
+
+  return (
+    <section className="workspace">
+      <header className="workspace-heading">
+        <div>
+          <button className="workspace-back-button" type="button" onClick={onBack}>
+            Voltar aos projetos
+          </button>
+          <h2>{project.name}</h2>
+          {project.description && <p>{project.description}</p>}
+        </div>
+        <span className="status-value">{project.status}</span>
+      </header>
+
+      <nav className="workspace-tabs" aria-label={`Seções do projeto ${project.name}`}>
+        {tabs.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            aria-pressed={activeTab === tab.id}
+            onClick={() => setActiveTab(tab.id)}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </nav>
+
+      {workspace.isLoading ? (
+        <section className="projects-panel" aria-live="polite">
+          <p className="notice" role="status">
+            Carregando dados do projeto...
+          </p>
+        </section>
+      ) : workspace.error ? (
+        <section className="projects-panel">
+          <p className="notice error-notice" role="alert">
+            Não foi possível carregar os dados deste projeto: {workspace.error}
+          </p>
+        </section>
+      ) : (
+        <>
+          {activeTab === 'team' && (
+            <ProjectTeamTab
+              projectId={project.id}
+              team={workspace.team}
+              availableCollaborators={workspace.availableCollaborators}
+              activities={workspace.activities}
+              tasks={workspace.tasks}
+              isSaving={workspace.isSaving}
+              onAssign={workspace.assignCollaborator}
+              onCreateCollaborator={workspace.createCollaborator}
+              onCreateActivity={workspace.createActivity}
+              onUpdateActivity={workspace.updateActivity}
+              onCreateTask={workspace.createTask}
+              onUpdateTask={workspace.updateTask}
+              onRemove={workspace.removeCollaborator}
+            />
+          )}
+          {activeTab === 'meetings' && (
+            <MeetingReportsTab
+              reports={workspace.meetings}
+              projectId={project.id}
+              isSaving={workspace.isSaving}
+              onSave={(input) =>
+                'id' in input ? workspace.updateMeeting(input) : workspace.createMeeting(input)
+              }
+            />
+          )}
+          {activeTab === 'daily-log' && (
+            <DailyLogTab
+              projectId={project.id}
+              team={workspace.team}
+              activities={workspace.activities}
+              documents={workspace.documents}
+              isSaving={workspace.isSaving}
+              isUploading={workspace.isUploading}
+              onSave={(input) =>
+                'id' in input ? workspace.updateActivity(input) : workspace.createActivity(input)
+              }
+              onUploadDocument={workspace.uploadDocument}
+              onOpenDocument={workspace.openDocument}
+            />
+          )}
+          {activeTab === 'expenses' && (
+            <ProjectExpensesTab
+              expenses={workspace.expenses}
+              projectId={project.id}
+              isSaving={workspace.isSaving}
+              onSave={(input) =>
+                'id' in input ? workspace.updateExpense(input) : workspace.createExpense(input)
+              }
+            />
+          )}
+          {activeTab === 'quotations' && <PartQuotationsTab projectId={project.id} />}
+        </>
+      )}
+    </section>
+  )
+}

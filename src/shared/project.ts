@@ -1,3 +1,7 @@
+import type { Collaborator, CreateCollaboratorInput, UpdateCollaboratorInput } from './collaborator'
+import type { ProjectWorkspaceApi } from './project-workspace'
+import type { QuotationsApi } from './quotation'
+
 export interface Project {
   id: number
   name: string
@@ -25,4 +29,11 @@ export interface AppApi {
     create: (input: CreateProjectInput) => Promise<Project>
     update: (input: UpdateProjectInput) => Promise<Project>
   }
+  collaborators: {
+    list: () => Promise<Collaborator[]>
+    create: (input: CreateCollaboratorInput) => Promise<Collaborator>
+    update: (input: UpdateCollaboratorInput) => Promise<Collaborator>
+  }
+  projectWorkspace: ProjectWorkspaceApi
+  quotations: QuotationsApi
 }

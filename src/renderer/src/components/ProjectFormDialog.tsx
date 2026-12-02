@@ -181,7 +181,7 @@ export function ProjectFormDialog({
           <button className="secondary-button" type="button" onClick={onClose} disabled={isSaving}>
             Cancelar
           </button>
-          <button className="primary-button" type="submit" disabled={isSaving}>
+          <button className="primary-button project-save-button" type="submit" disabled={isSaving}>
             {isSaving ? 'Salvando...' : 'Salvar'}
           </button>
         </footer>
