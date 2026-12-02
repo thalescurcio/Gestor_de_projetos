@@ -1,6 +1,11 @@
 import { ipcMain } from 'electron'
 import type Database from 'better-sqlite3'
-import type { CreateProjectInput, Project, ProjectStatus, UpdateProjectInput } from '../../shared/project'
+import type {
+  CreateProjectInput,
+  Project,
+  ProjectStatus,
+  UpdateProjectInput
+} from '../../shared/project'
 
 export function registerProjectsHandlers(database: Database.Database): void {
   ipcMain.handle('projects:list', (): Project[] =>
@@ -100,10 +105,13 @@ function isCreateProjectInput(value: unknown): value is CreateProjectInput {
 }
 
 function isUpdateProjectInput(value: unknown): value is UpdateProjectInput {
+  if (typeof value !== 'object' || value === null) return false
+
+  const input = value as Record<string, unknown>
   return (
-    typeof value === 'object' &&
-    value !== null &&
-    Number.isSafeInteger((value as Record<string, unknown>).id) &&
+    Number.isSafeInteger(input.id) &&
+    typeof input.id === 'number' &&
+    input.id > 0 &&
     isCreateProjectInput(value)
   )
 }

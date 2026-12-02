@@ -41,6 +41,8 @@ function isProject(value: unknown): value is Project {
   const project = value as Record<string, unknown>
   return (
     typeof project.id === 'number' &&
+    Number.isSafeInteger(project.id) &&
+    project.id > 0 &&
     typeof project.name === 'string' &&
     typeof project.description === 'string' &&
     typeof project.status === 'string' &&

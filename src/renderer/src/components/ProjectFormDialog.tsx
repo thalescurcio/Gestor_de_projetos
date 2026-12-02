@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import type { CreateProjectInput, Project, ProjectStatus, UpdateProjectInput } from '../../../shared/project'
+import type {
+  CreateProjectInput,
+  Project,
+  ProjectStatus,
+  UpdateProjectInput
+} from '../../../shared/project'
 
 interface ProjectFormDialogProps {
   isSaving: boolean
@@ -15,6 +20,24 @@ function isProjectStatus(value: string): value is ProjectStatus {
   return projectStatuses.some((projectStatus) => projectStatus === value)
 }
 
+function getInitialStatus(status: string | undefined): ProjectStatus | '' {
+  switch (status) {
+    case undefined:
+      return 'Ativo'
+    case 'Ativo':
+    case 'active':
+      return 'Ativo'
+    case 'Pausado':
+    case 'paused':
+      return 'Pausado'
+    case 'Concluído':
+    case 'completed':
+      return 'Concluído'
+    default:
+      return ''
+  }
+}
+
 export function ProjectFormDialog({
   isSaving,
   project,
@@ -24,7 +47,7 @@ export function ProjectFormDialog({
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [name, setName] = useState(project?.name ?? '')
   const [description, setDescription] = useState(project?.description ?? '')
-  const [status, setStatus] = useState<ProjectStatus>(project?.status as ProjectStatus ?? 'Ativo')
+  const [status, setStatus] = useState<ProjectStatus | ''>(getInitialStatus(project?.status))
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -44,6 +67,11 @@ export function ProjectFormDialog({
 
     if (!name.trim()) {
       setError('Informe o nome do projeto.')
+      return
+    }
+
+    if (!isProjectStatus(status)) {
+      setError('Selecione um status válido para o projeto.')
       return
     }
 
@@ -74,7 +102,11 @@ export function ProjectFormDialog({
         <header className="dialog-header">
           <div>
             <h2 id="project-dialog-title">{project ? 'Editar Projeto' : 'Novo Projeto'}</h2>
-            <p>{project ? 'Atualize os dados do projeto.' : 'Preencha os dados para adicionar um projeto à lista.'}</p>
+            <p>
+              {project
+                ? 'Atualize os dados do projeto.'
+                : 'Preencha os dados para adicionar um projeto à lista.'}
+            </p>
           </div>
           <button
             className="dialog-close-button"
@@ -118,12 +150,18 @@ export function ProjectFormDialog({
             <select
               id="project-status"
               name="status"
+              required
               value={status}
               onChange={(event) => {
                 if (isProjectStatus(event.target.value)) setStatus(event.target.value)
               }}
               disabled={isSaving}
             >
+              {status === '' && (
+                <option value="" disabled>
+                  Selecione um status
+                </option>
+              )}
               {projectStatuses.map((projectStatus) => (
                 <option key={projectStatus} value={projectStatus}>
                   {projectStatus}

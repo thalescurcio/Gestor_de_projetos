@@ -4,7 +4,7 @@ import type { CreateProjectInput, Project, UpdateProjectInput } from '../../../s
 interface UseProjectsResult {
   projects: Project[]
   isLoading: boolean
-  isCreating: boolean
+  isSaving: boolean
   error: string | null
   createProject: (input: CreateProjectInput) => Promise<void>
   updateProject: (input: UpdateProjectInput) => Promise<void>
@@ -13,7 +13,7 @@ interface UseProjectsResult {
 export function useProjects(): UseProjectsResult {
   const [projects, setProjects] = useState<Project[]>([])
   const [isLoading, setIsLoading] = useState(true)
-  const [isCreating, setIsCreating] = useState(false)
+  const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -42,7 +42,7 @@ export function useProjects(): UseProjectsResult {
   }, [])
 
   async function createProject(input: CreateProjectInput): Promise<void> {
-    setIsCreating(true)
+    setIsSaving(true)
     setError(null)
 
     try {
@@ -57,12 +57,12 @@ export function useProjects(): UseProjectsResult {
         )
       )
     } finally {
-      setIsCreating(false)
+      setIsSaving(false)
     }
   }
 
   async function updateProject(input: UpdateProjectInput): Promise<void> {
-    setIsCreating(true)
+    setIsSaving(true)
     setError(null)
 
     try {
@@ -76,9 +76,9 @@ export function useProjects(): UseProjectsResult {
           )
       )
     } finally {
-      setIsCreating(false)
+      setIsSaving(false)
     }
   }
 
-  return { projects, isLoading, isCreating, error, createProject, updateProject }
+  return { projects, isLoading, isSaving, error, createProject, updateProject }
 }

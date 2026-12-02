@@ -3,7 +3,7 @@ import { ProjectFormDialog } from './components/ProjectFormDialog'
 import { useProjects } from './hooks/useProjects'
 
 function App(): React.JSX.Element {
-  const { projects, isLoading, isCreating, error, createProject, updateProject } = useProjects()
+  const { projects, isLoading, isSaving, error, createProject, updateProject } = useProjects()
   const [projectToEdit, setProjectToEdit] = useState<(typeof projects)[number] | null>(null)
   const [isFormOpen, setIsFormOpen] = useState(false)
 
@@ -27,7 +27,10 @@ function App(): React.JSX.Element {
           <button
             className="primary-button new-project-button"
             type="button"
-            onClick={() => { setProjectToEdit(null); setIsFormOpen(true) }}
+            onClick={() => {
+              setProjectToEdit(null)
+              setIsFormOpen(true)
+            }}
           >
             Novo Projeto
           </button>
@@ -73,7 +76,14 @@ function App(): React.JSX.Element {
                     <td>{project.created_at}</td>
                     <td>{project.updated_at}</td>
                     <td>
-                      <button className="secondary-button" type="button" onClick={() => { setProjectToEdit(project); setIsFormOpen(true) }}>
+                      <button
+                        className="secondary-button"
+                        type="button"
+                        onClick={() => {
+                          setProjectToEdit(project)
+                          setIsFormOpen(true)
+                        }}
+                      >
                         Editar
                       </button>
                     </td>
@@ -87,12 +97,10 @@ function App(): React.JSX.Element {
 
       {isFormOpen && (
         <ProjectFormDialog
-          isSaving={isCreating}
+          isSaving={isSaving}
           project={projectToEdit ?? undefined}
           onClose={closeForm}
-          onSave={(input) =>
-            'id' in input ? updateProject(input) : createProject(input)
-          }
+          onSave={(input) => ('id' in input ? updateProject(input) : createProject(input))}
         />
       )}
     </main>
