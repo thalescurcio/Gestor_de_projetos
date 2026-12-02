@@ -2,6 +2,8 @@ import { app, shell, BrowserWindow, ipcMain } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
+import { initializeDatabase } from './db/database'
+import { registerProjectsHandlers } from './ipc/projects'
 
 function createWindow(): void {
   // Create the browser window.
@@ -48,6 +50,10 @@ app.whenReady().then(() => {
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window)
   })
+
+  const database = initializeDatabase()
+  registerProjectsHandlers(database)
+  app.on('before-quit', () => database.close())
 
   // IPC test
   ipcMain.on('ping', () => console.log('pong'))

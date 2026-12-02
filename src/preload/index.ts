@@ -1,8 +1,35 @@
-import { contextBridge } from 'electron'
+import { contextBridge, ipcRenderer } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
+import type { AppApi, Project } from '../shared/project'
 
 // Custom APIs for renderer
-const api = {}
+const api: AppApi = {
+  projects: {
+    list: async (): Promise<Project[]> => {
+      const projects: unknown = await ipcRenderer.invoke('projects:list')
+
+      if (!Array.isArray(projects) || !projects.every(isProject)) {
+        throw new Error('A resposta do IPC projects:list tem um formato inválido.')
+      }
+
+      return projects
+    }
+  }
+}
+
+function isProject(value: unknown): value is Project {
+  if (typeof value !== 'object' || value === null) return false
+
+  const project = value as Record<string, unknown>
+  return (
+    typeof project.id === 'number' &&
+    typeof project.name === 'string' &&
+    typeof project.description === 'string' &&
+    typeof project.status === 'string' &&
+    typeof project.created_at === 'string' &&
+    typeof project.updated_at === 'string'
+  )
+}
 
 // Use `contextBridge` APIs to expose Electron APIs to
 // renderer only if context isolation is enabled, otherwise
