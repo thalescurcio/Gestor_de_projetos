@@ -1,7 +1,16 @@
+import { useState } from 'react'
+import { ProjectFormDialog } from './components/ProjectFormDialog'
 import { useProjects } from './hooks/useProjects'
 
 function App(): React.JSX.Element {
-  const { projects, isLoading, error } = useProjects()
+  const { projects, isLoading, isCreating, error, createProject, updateProject } = useProjects()
+  const [projectToEdit, setProjectToEdit] = useState<(typeof projects)[number] | null>(null)
+  const [isFormOpen, setIsFormOpen] = useState(false)
+
+  function closeForm(): void {
+    setIsFormOpen(false)
+    setProjectToEdit(null)
+  }
 
   return (
     <main className="projects-page">
@@ -11,9 +20,18 @@ function App(): React.JSX.Element {
           <h1>Projetos</h1>
           <p className="page-description">Acompanhe os projetos cadastrados.</p>
         </div>
-        <span className="project-count" aria-label={`${projects.length} projetos`}>
-          {projects.length}
-        </span>
+        <div className="page-header-actions">
+          <span className="project-count" aria-label={`${projects.length} projetos`}>
+            {projects.length}
+          </span>
+          <button
+            className="primary-button new-project-button"
+            type="button"
+            onClick={() => { setProjectToEdit(null); setIsFormOpen(true) }}
+          >
+            Novo Projeto
+          </button>
+        </div>
       </header>
 
       <section className="projects-panel" aria-labelledby="projects-heading">
@@ -41,6 +59,7 @@ function App(): React.JSX.Element {
                   <th scope="col">Status</th>
                   <th scope="col">Criado em</th>
                   <th scope="col">Atualizado em</th>
+                  <th scope="col">Ações</th>
                 </tr>
               </thead>
               <tbody>
@@ -53,6 +72,11 @@ function App(): React.JSX.Element {
                     </td>
                     <td>{project.created_at}</td>
                     <td>{project.updated_at}</td>
+                    <td>
+                      <button className="secondary-button" type="button" onClick={() => { setProjectToEdit(project); setIsFormOpen(true) }}>
+                        Editar
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -60,6 +84,17 @@ function App(): React.JSX.Element {
           </div>
         )}
       </section>
+
+      {isFormOpen && (
+        <ProjectFormDialog
+          isSaving={isCreating}
+          project={projectToEdit ?? undefined}
+          onClose={closeForm}
+          onSave={(input) =>
+            'id' in input ? updateProject(input) : createProject(input)
+          }
+        />
+      )}
     </main>
   )
 }

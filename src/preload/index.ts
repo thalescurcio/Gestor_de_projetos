@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
-import type { AppApi, Project } from '../shared/project'
+import type { AppApi, CreateProjectInput, Project, UpdateProjectInput } from '../shared/project'
 
 // Custom APIs for renderer
 const api: AppApi = {
@@ -13,6 +13,24 @@ const api: AppApi = {
       }
 
       return projects
+    },
+    create: async (input: CreateProjectInput): Promise<Project> => {
+      const project: unknown = await ipcRenderer.invoke('projects:create', input)
+
+      if (!isProject(project)) {
+        throw new Error('A resposta do IPC projects:create tem um formato inválido.')
+      }
+
+      return project
+    },
+    update: async (input: UpdateProjectInput): Promise<Project> => {
+      const project: unknown = await ipcRenderer.invoke('projects:update', input)
+
+      if (!isProject(project)) {
+        throw new Error('A resposta do IPC projects:update tem um formato inválido.')
+      }
+
+      return project
     }
   }
 }
