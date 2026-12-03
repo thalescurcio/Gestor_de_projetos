@@ -6,6 +6,7 @@ import { MeetingReportsTab } from './project-workspace/MeetingReportsTab'
 import { ProjectExpensesTab } from './project-workspace/ProjectExpensesTab'
 import { PartQuotationsTab } from './project-workspace/PartQuotationsTab'
 import { ProjectTeamTab } from './project-workspace/ProjectTeamTab'
+import type { ProjectExpenseInput } from '../../../shared/project-workspace'
 
 type WorkspaceTab = 'team' | 'meetings' | 'daily-log' | 'expenses' | 'quotations'
 
@@ -24,7 +25,13 @@ const tabs: { id: WorkspaceTab; label: string }[] = [
 
 export function ProjectWorkspace({ project, onBack }: ProjectWorkspaceProps): React.JSX.Element {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('team')
+  const [expenseDraft, setExpenseDraft] = useState<ProjectExpenseInput | null>(null)
   const workspace = useProjectWorkspace(project.id)
+
+  function openExpenseDraft(draft: ProjectExpenseInput): void {
+    setExpenseDraft(draft)
+    setActiveTab('expenses')
+  }
 
   return (
     <section className="workspace">
@@ -113,12 +120,16 @@ export function ProjectWorkspace({ project, onBack }: ProjectWorkspaceProps): Re
               expenses={workspace.expenses}
               projectId={project.id}
               isSaving={workspace.isSaving}
+              initialExpenseDraft={expenseDraft}
+              onExpenseDraftDismiss={() => setExpenseDraft(null)}
               onSave={(input) =>
                 'id' in input ? workspace.updateExpense(input) : workspace.createExpense(input)
               }
             />
           )}
-          {activeTab === 'quotations' && <PartQuotationsTab projectId={project.id} />}
+          {activeTab === 'quotations' && (
+            <PartQuotationsTab projectId={project.id} onQuotationSaved={openExpenseDraft} />
+          )}
         </>
       )}
     </section>

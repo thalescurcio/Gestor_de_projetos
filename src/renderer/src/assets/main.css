@@ -744,6 +744,21 @@ tbody td {
   padding: 22px 24px;
 }
 
+.quotation-shipping-disclaimer,
+.quotation-draft-notice {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.quotation-draft-notice {
+  max-width: 70ch;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
 .quotation-shipping-fields {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

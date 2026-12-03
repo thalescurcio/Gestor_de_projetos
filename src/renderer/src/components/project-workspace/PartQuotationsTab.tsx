@@ -5,9 +5,11 @@ import type {
   ShippingOption,
   ShippingRequest
 } from '../../../../shared/quotation'
+import type { ProjectExpenseInput } from '../../../../shared/project-workspace'
 
 interface PartQuotationsTabProps {
   projectId: number
+  onQuotationSaved: (draft: ProjectExpenseInput) => void
 }
 
 const currencyFormatter = new Intl.NumberFormat('pt-BR', {
@@ -24,7 +26,17 @@ const initialPackage = {
   package_weight_kg: '0.5'
 }
 
-export function PartQuotationsTab({ projectId }: PartQuotationsTabProps): React.JSX.Element {
+function getToday(): string {
+  const today = new Date()
+  const month = String(today.getMonth() + 1).padStart(2, '0')
+  const day = String(today.getDate()).padStart(2, '0')
+  return `${today.getFullYear()}-${month}-${day}`
+}
+
+export function PartQuotationsTab({
+  projectId,
+  onQuotationSaved
+}: PartQuotationsTabProps): React.JSX.Element {
   const [quotations, setQuotations] = useState<Quotation[]>([])
   const [isLoadingQuotations, setIsLoadingQuotations] = useState(true)
   const [historyError, setHistoryError] = useState<string | null>(null)
@@ -155,6 +167,8 @@ export function PartQuotationsTab({ projectId }: PartQuotationsTabProps): React.
     setSaveError(null)
     setIsSaving(true)
 
+    let expenseDraft: ProjectExpenseInput | null = null
+
     try {
       const quotation = await window.api.quotations.create({
         project_id: projectId,
@@ -166,6 +180,15 @@ export function PartQuotationsTab({ projectId }: PartQuotationsTabProps): React.
         url: selectedProduct.link
       })
       setQuotations((current) => [quotation, ...current])
+      expenseDraft = {
+        project_id: projectId,
+        expense_date: getToday(),
+        expense_type: 'supply',
+        description: selectedProduct.title,
+        justification: `Cotação de ${selectedProduct.store}. Frete estimado via ${shippingOption.carrier} (${shippingOption.service_name}) para o CEP ${packageDetails.delivery_cep}. Produto: ${currencyFormatter.format(quotation.product_price)}; frete: ${currencyFormatter.format(quotation.shipping_cost)}. Link: ${quotation.url}`,
+        amount: quotation.total_cost,
+        third_party_name: null
+      }
       setSelectedProduct(null)
       setShippingOptions([])
       setSelectedShippingId(null)
@@ -177,6 +200,8 @@ export function PartQuotationsTab({ projectId }: PartQuotationsTabProps): React.
     } finally {
       setIsSaving(false)
     }
+
+    if (expenseDraft) onQuotationSaved(expenseDraft)
   }
 
   async function handleDeleteQuotation(quotation: Quotation): Promise<void> {
@@ -209,7 +234,10 @@ export function PartQuotationsTab({ projectId }: PartQuotationsTabProps): React.
       <section className="projects-panel" aria-labelledby="quotation-search-heading">
         <div className="panel-heading">
           <h3 id="quotation-search-heading">Buscar peças e comparar preços</h3>
-          <p>Consulte ofertas do Google Shopping ordenadas pelo menor preço.</p>
+          <p>
+            Compare ofertas de diferentes lojas. O frete é estimado pelo Melhor Envio usando os CEPs
+            e as dimensões informadas, independentemente do e-commerce.
+          </p>
         </div>
 
         <form className="quotation-search-form" onSubmit={handleSearch}>
@@ -301,6 +329,10 @@ export function PartQuotationsTab({ projectId }: PartQuotationsTabProps): React.
             <p>
               Produto selecionado: <strong>{selectedProduct.title}</strong> —{' '}
               {currencyFormatter.format(selectedProduct.price)}
+            </p>
+            <p className="quotation-shipping-disclaimer">
+              Estimativa logística; o frete final do checkout pode variar conforme a loja e o
+              endereço de origem do vendedor.
             </p>
           </div>
 
@@ -456,7 +488,7 @@ export function PartQuotationsTab({ projectId }: PartQuotationsTabProps): React.
                 onClick={() => void handleSaveQuotation()}
                 disabled={isSaving}
               >
-                {isSaving ? 'Salvando...' : 'Adicionar ao orçamento'}
+                {isSaving ? 'Salvando cotação...' : 'Salvar cotação e revisar em Despesas'}
               </button>
             </div>
           )}

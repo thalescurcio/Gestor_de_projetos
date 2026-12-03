@@ -9,6 +9,8 @@ interface ProjectExpensesTabProps {
   expenses: ProjectExpense[]
   projectId: number
   isSaving: boolean
+  initialExpenseDraft: ProjectExpenseInput | null
+  onExpenseDraftDismiss: () => void
   onSave: (input: ProjectExpenseInput | UpdateProjectExpenseInput) => Promise<void>
 }
 
@@ -35,15 +37,22 @@ export function ProjectExpensesTab({
   expenses,
   projectId,
   isSaving,
+  initialExpenseDraft,
+  onExpenseDraftDismiss,
   onSave
 }: ProjectExpensesTabProps): React.JSX.Element {
-  const [isFormOpen, setIsFormOpen] = useState(false)
+  const [isFormOpen, setIsFormOpen] = useState(initialExpenseDraft !== null)
+  const [isQuotationDraft, setIsQuotationDraft] = useState(initialExpenseDraft !== null)
   const [editingExpense, setEditingExpense] = useState<ProjectExpense | null>(null)
-  const [expenseDate, setExpenseDate] = useState(getToday)
-  const [expenseType, setExpenseType] = useState<ExpenseType>('supply')
-  const [description, setDescription] = useState('')
-  const [justification, setJustification] = useState('')
-  const [amount, setAmount] = useState('')
+  const [expenseDate, setExpenseDate] = useState(initialExpenseDraft?.expense_date ?? getToday())
+  const [expenseType, setExpenseType] = useState<ExpenseType>(
+    initialExpenseDraft?.expense_type ?? 'supply'
+  )
+  const [description, setDescription] = useState(initialExpenseDraft?.description ?? '')
+  const [justification, setJustification] = useState(initialExpenseDraft?.justification ?? '')
+  const [amount, setAmount] = useState(
+    initialExpenseDraft ? initialExpenseDraft.amount.toFixed(2) : ''
+  )
   const [thirdPartyName, setThirdPartyName] = useState('')
   const [error, setError] = useState<string | null>(null)
 
@@ -57,6 +66,8 @@ export function ProjectExpensesTab({
     setAmount('')
     setThirdPartyName('')
     setError(null)
+    setIsQuotationDraft(false)
+    onExpenseDraftDismiss()
   }
 
   function openCreateForm(): void {
@@ -66,6 +77,8 @@ export function ProjectExpensesTab({
 
   function openEditForm(expense: ProjectExpense): void {
     setEditingExpense(expense)
+    setIsQuotationDraft(false)
+    onExpenseDraftDismiss()
     setExpenseDate(expense.expense_date)
     setExpenseType(expense.expense_type)
     setDescription(expense.description)
@@ -123,7 +136,19 @@ export function ProjectExpensesTab({
 
       {isFormOpen && (
         <form className="workspace-form" onSubmit={handleSubmit}>
-          <h4>{editingExpense ? 'Editar despesa' : 'Registrar despesa'}</h4>
+          <h4>
+            {editingExpense
+              ? 'Editar despesa'
+              : isQuotationDraft
+                ? 'Revisar cotação para despesas'
+                : 'Registrar despesa'}
+          </h4>
+          {isQuotationDraft && (
+            <p className="quotation-draft-notice" role="status">
+              Cotação pré-preenchida. Revise os dados; ela só será registrada em Despesas quando
+              você salvar este formulário.
+            </p>
+          )}
           <div className="workspace-form-grid workspace-form-grid-three">
             <div className="form-field">
               <label htmlFor="expense-date">Data</label>
