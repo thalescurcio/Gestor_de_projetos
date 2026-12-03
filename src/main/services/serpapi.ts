@@ -1,5 +1,6 @@
 import axios from 'axios'
 import type { ProductSearchResult } from '../../shared/quotation'
+import { asRecord, getNonEmptyString, parseHttpUrl } from '../utils/validation'
 
 export async function searchProducts(query: string): Promise<ProductSearchResult[]> {
   const apiKey = process.env.SERPAPI_KEY?.trim()
@@ -85,9 +86,9 @@ function toProductSearchResult(value: unknown): ProductSearchResult | null {
     getNonEmptyString(record.seller) ??
     getNonEmptyString(record.merchant) ??
     'Loja não informada'
-  const link = getHttpUrl(record.link) ?? getHttpUrl(record.product_link)
+  const link = parseHttpUrl(record.link) ?? parseHttpUrl(record.product_link)
   const price = parsePrice(record.extracted_price) ?? parsePrice(record.price)
-  const thumbnail = getHttpUrl(record.thumbnail)
+  const thumbnail = parseHttpUrl(record.thumbnail)
 
   if (!title || !link || price === null) {
     return null
@@ -131,28 +132,9 @@ function parsePrice(value: unknown): number | null {
   return Number.isFinite(price) && price >= 0 ? price : null
 }
 
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : null
-}
-
-function getNonEmptyString(value: unknown): string | null {
-  return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null
-}
-
 function sanitizeError(message: string, apiKey: string): string {
   return message
     .replaceAll(apiKey, '[chave ocultada]')
     .replace(/api_key=[^&\s]+/gi, 'api_key=[ocultada]')
     .slice(0, 300)
-}
-
-function getHttpUrl(value: unknown): string | null {
-  if (typeof value !== 'string') return null
-
-  try {
-    const url = new URL(value)
-    return url.protocol === 'https:' || url.protocol === 'http:' ? url.toString() : null
-  } catch {
-    return null
-  }
 }

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { formatCurrencyBRL, getErrorMessage } from '../../utils/formatters'
 import { CollaboratorFormDialog } from '../CollaboratorFormDialog'
 import { CollaboratorProjectArea } from './CollaboratorProjectArea'
 import type {
@@ -32,11 +33,6 @@ interface ProjectTeamTabProps {
   onRemove: (collaboratorId: number) => Promise<void>
 }
 
-const currencyFormatter = new Intl.NumberFormat('pt-BR', {
-  style: 'currency',
-  currency: 'BRL'
-})
-
 export function ProjectTeamTab({
   projectId,
   team,
@@ -64,7 +60,7 @@ export function ProjectTeamTab({
       await onAssign(selectedCollaboratorId)
       setSelectedCollaboratorId(null)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Não foi possível adicionar à equipe.')
+      setError(getErrorMessage(cause, 'Não foi possível adicionar à equipe.'))
     }
   }
 
@@ -73,7 +69,7 @@ export function ProjectTeamTab({
     try {
       await onRemove(collaboratorId)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Não foi possível remover da equipe.')
+      setError(getErrorMessage(cause, 'Não foi possível remover da equipe.'))
     }
   }
 
@@ -89,6 +85,7 @@ export function ProjectTeamTab({
   if (selectedCollaborator) {
     return (
       <CollaboratorProjectArea
+        key={selectedCollaborator.id}
         projectId={projectId}
         collaborator={selectedCollaborator}
         activities={activities}
@@ -185,7 +182,7 @@ export function ProjectTeamTab({
                     <span className="collaborator-email">{collaborator.email}</span>
                   </th>
                   <td>{collaborator.role}</td>
-                  <td>{currencyFormatter.format(collaborator.default_hourly_rate)}</td>
+                  <td>{formatCurrencyBRL(collaborator.default_hourly_rate)}</td>
                   <td>
                     <span
                       className={`status-value ${collaborator.is_active ? 'is-active' : 'is-inactive'}`}

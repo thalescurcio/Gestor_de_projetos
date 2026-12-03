@@ -1,5 +1,6 @@
 import axios from 'axios'
 import type { ShippingOption, ShippingRequest } from '../../shared/quotation'
+import { asRecord, getNonEmptyString } from '../utils/validation'
 
 export async function calculateShippingRates(input: ShippingRequest): Promise<ShippingOption[]> {
   const token = process.env.MELHOR_ENVIO_TOKEN?.trim()
@@ -60,13 +61,15 @@ export async function calculateShippingRates(input: ShippingRequest): Promise<Sh
     if (error instanceof Error && !axios.isAxiosError(error)) throw error
     const status = axios.isAxiosError(error) ? error.response?.status : undefined
     throw new Error(
-      status === 401 || status === 403
-        ? 'O token do Melhor Envio é inválido ou não tem permissão para calcular fretes.'
-        : status === 422
-          ? 'O Melhor Envio rejeitou os CEPs ou as dimensões informadas. Confira os dados.'
-          : status
-            ? `O Melhor Envio não conseguiu calcular o frete (HTTP ${status}). Tente novamente mais tarde.`
-            : 'Não foi possível conectar ao Melhor Envio. Verifique a conexão e tente novamente.',
+      status === 401
+        ? `O Melhor Envio rejeitou o token. Confira se ele pertence ao ambiente "${environment}" e se ainda está válido.`
+        : status === 403
+          ? 'O token foi reconhecido, mas a conta ou aplicação não tem permissão para calcular fretes.'
+          : status === 422
+            ? 'O Melhor Envio rejeitou os CEPs ou as dimensões informadas. Confira os dados.'
+            : status
+              ? `O Melhor Envio não conseguiu calcular o frete (HTTP ${status}). Tente novamente mais tarde.`
+              : 'Não foi possível conectar ao Melhor Envio. Verifique a conexão e tente novamente.',
       { cause: error }
     )
   }
@@ -74,7 +77,7 @@ export async function calculateShippingRates(input: ShippingRequest): Promise<Sh
 
 function toShippingOption(value: unknown): ShippingOption | null {
   const record = asRecord(value)
-  if (!record) return null
+  if (!record || getNonEmptyString(record.error)) return null
 
   const company = asRecord(record.company)
   const deliveryRange = asRecord(record.delivery_range)
@@ -106,14 +109,6 @@ function toShippingOption(value: unknown): ShippingOption | null {
         ? deliveryDays
         : null
   }
-}
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : null
-}
-
-function getNonEmptyString(value: unknown): string | null {
-  return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null
 }
 
 function parseFiniteNumber(value: unknown): number | null {

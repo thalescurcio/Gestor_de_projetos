@@ -15,6 +15,7 @@ git add .
 
 # 3. Criar o ponto de restauração com uma mensagem
 git commit -m "feat: descreva aqui o que foi feito"
+git commit -m "feat: relatório projeto e testes"
 
 # 4. Enviar para o repositório no GitHub
 git push

@@ -1,8 +1,10 @@
 import { ipcMain } from 'electron'
 import type Database from 'better-sqlite3'
 import type { CreateQuotationInput, Quotation, ShippingRequest } from '../../shared/quotation'
+import { assertProjectExists } from '../db/assertions'
 import { calculateShippingRates } from '../services/melhor-envio'
 import { searchProducts } from '../services/serpapi'
+import { asRecord, parseHttpUrl, requireId, roundCurrency } from '../utils/validation'
 
 interface ValidatedCreateQuotationInput extends CreateQuotationInput {
   total_cost: number
@@ -87,7 +89,7 @@ function validateCreateQuotationInput(value: unknown): ValidatedCreateQuotationI
   const productPrice = requireAmount(input.product_price, 'preço do produto')
   const shippingCost = requireAmount(input.shipping_cost, 'valor do frete')
   const deliveryCep = requireCep(input.delivery_cep)
-  const url = requireHttpsUrl(input.url)
+  const url = requireHttpUrl(input.url)
   const roundedProductPrice = roundCurrency(productPrice)
   const roundedShippingCost = roundCurrency(shippingCost)
   const totalCost = roundCurrency(roundedProductPrice + roundedShippingCost)
@@ -117,21 +119,6 @@ function validateShippingRequest(value: unknown): ShippingRequest {
     package_length_cm: requirePositiveNumber(input.package_length_cm, 'comprimento'),
     package_weight_kg: requirePositiveNumber(input.package_weight_kg, 'peso')
   }
-}
-
-function assertProjectExists(database: Database.Database, projectId: number): void {
-  const project = database
-    .prepare<[number], { id: number }>('SELECT id FROM projects WHERE id = ?')
-    .get(projectId)
-
-  if (!project) throw new Error('O projeto não foi encontrado.')
-}
-
-function requireId(value: unknown, label: string): number {
-  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value <= 0) {
-    throw new Error(`O identificador do ${label} é inválido.`)
-  }
-  return value
 }
 
 function requireText(value: unknown, label: string, maximumLength: number): string {
@@ -164,26 +151,14 @@ function requireCep(value: unknown): string {
   return value.trim()
 }
 
-function requireHttpsUrl(value: unknown): string {
-  if (typeof value !== 'string') throw new Error('O link do produto é inválido.')
-
-  try {
-    const url = new URL(value)
-    if (url.protocol !== 'https:') throw new Error()
-    return url.toString()
-  } catch {
-    throw new Error('O link do produto precisa ser uma URL HTTPS válida.')
+function requireHttpUrl(value: unknown): string {
+  const safeUrl = parseHttpUrl(value)
+  if (!safeUrl) {
+    throw new Error('O link do produto precisa ser uma URL HTTP ou HTTPS válida.')
   }
-}
-
-function roundCurrency(value: number): number {
-  return Math.round((value + Number.EPSILON) * 100) / 100
+  return safeUrl
 }
 
 function normalizeCep(value: string): string {
   return value.replace(/\D/g, '')
-}
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : null
 }

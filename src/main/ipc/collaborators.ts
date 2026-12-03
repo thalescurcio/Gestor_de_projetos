@@ -5,6 +5,7 @@ import type {
   CreateCollaboratorInput,
   UpdateCollaboratorInput
 } from '../../shared/collaborator'
+import { asRecord, isPositiveId } from '../utils/validation'
 
 interface CollaboratorRow {
   id: number
@@ -91,9 +92,9 @@ export function createCollaboratorRecord(
 }
 
 function isCreateCollaboratorInput(value: unknown): value is CreateCollaboratorInput {
-  if (typeof value !== 'object' || value === null) return false
+  const input = asRecord(value)
+  if (!input) return false
 
-  const input = value as Record<string, unknown>
   return (
     typeof input.name === 'string' &&
     typeof input.email === 'string' &&
@@ -106,15 +107,10 @@ function isCreateCollaboratorInput(value: unknown): value is CreateCollaboratorI
 }
 
 function isUpdateCollaboratorInput(value: unknown): value is UpdateCollaboratorInput {
-  if (typeof value !== 'object' || value === null) return false
+  const input = asRecord(value)
+  if (!input) return false
 
-  const input = value as Record<string, unknown>
-  return (
-    typeof input.id === 'number' &&
-    Number.isSafeInteger(input.id) &&
-    input.id > 0 &&
-    isCreateCollaboratorInput(value)
-  )
+  return isPositiveId(input.id) && isCreateCollaboratorInput(value)
 }
 
 function validateCollaboratorInput(input: CreateCollaboratorInput): CreateCollaboratorInput {
@@ -126,7 +122,9 @@ function validateCollaboratorInput(input: CreateCollaboratorInput): CreateCollab
   }
 
   if (!validatedInput.name) throw new Error('Informe o nome do colaborador.')
-  if (!validatedInput.email) throw new Error('Informe o e-mail do colaborador.')
+  if (!validatedInput.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(validatedInput.email)) {
+    throw new Error('Informe um e-mail válido para o colaborador.')
+  }
   if (!validatedInput.role) throw new Error('Informe a função do colaborador.')
 
   return validatedInput

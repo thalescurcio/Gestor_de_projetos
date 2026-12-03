@@ -1,0 +1,69 @@
+const currencyFormatter = new Intl.NumberFormat('pt-BR', {
+  style: 'currency',
+  currency: 'BRL'
+})
+
+const dateTimeFormatter = new Intl.DateTimeFormat('pt-BR', {
+  dateStyle: 'short',
+  timeStyle: 'short'
+})
+
+export function formatCurrencyBRL(value: number): string {
+  return currencyFormatter.format(value)
+}
+
+export function getTodayIsoDate(): string {
+  const today = new Date()
+  const month = String(today.getMonth() + 1).padStart(2, '0')
+  const day = String(today.getDate()).padStart(2, '0')
+  return `${today.getFullYear()}-${month}-${day}`
+}
+
+export function formatDateBR(value: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return value
+  const [year, month, day] = value.split('-')
+  return `${day}/${month}/${year}`
+}
+
+export function formatTimestampBR(value: string): string {
+  const isoCandidate = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(value)
+    ? `${value.replace(' ', 'T')}Z`
+    : value
+  const parsed = new Date(isoCandidate)
+  return Number.isNaN(parsed.getTime()) ? value : dateTimeFormatter.format(parsed)
+}
+
+export function formatCep(value: string): string {
+  const digits = value.replace(/\D/g, '')
+  return digits.length === 8 ? `${digits.slice(0, 5)}-${digits.slice(5)}` : value
+}
+
+export function formatFileSize(fileSize: number): string {
+  if (fileSize < 1024) return `${fileSize} bytes`
+  if (fileSize < 1024 * 1024) return `${(fileSize / 1024).toFixed(1)} KB`
+  return `${(fileSize / (1024 * 1024)).toFixed(1)} MB`
+}
+
+export function formatProjectStatus(status: string): string {
+  switch (status) {
+    case 'active':
+    case 'Ativo':
+      return 'Ativo'
+    case 'paused':
+    case 'Pausado':
+      return 'Pausado'
+    case 'completed':
+    case 'Concluído':
+      return 'Concluído'
+    default:
+      return status
+  }
+}
+
+export function roundCurrency(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100
+}
+
+export function getErrorMessage(cause: unknown, fallback: string): string {
+  return cause instanceof Error ? cause.message : fallback
+}

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { formatDateBR, getErrorMessage, getTodayIsoDate } from '../../utils/formatters'
 import type {
   CollaboratorTask,
   CollaboratorTaskInput,
@@ -28,18 +29,6 @@ const taskStatusLabels: Record<TaskStatus, string> = {
   completed: 'Concluída'
 }
 
-function getToday(): string {
-  const today = new Date()
-  const month = String(today.getMonth() + 1).padStart(2, '0')
-  const day = String(today.getDate()).padStart(2, '0')
-  return `${today.getFullYear()}-${month}-${day}`
-}
-
-function formatDate(value: string): string {
-  const [year, month, day] = value.split('-')
-  return `${day}/${month}/${year}`
-}
-
 export function CollaboratorProjectArea({
   projectId,
   collaborator,
@@ -50,14 +39,14 @@ export function CollaboratorProjectArea({
   onSaveTask,
   onBack
 }: CollaboratorProjectAreaProps): React.JSX.Element {
-  const [activityDate, setActivityDate] = useState(getToday)
+  const [activityDate, setActivityDate] = useState(getTodayIsoDate)
   const [activityDescription, setActivityDescription] = useState('')
   const [editingActivity, setEditingActivity] = useState<DailyActivity | null>(null)
   const [activityError, setActivityError] = useState<string | null>(null)
   const [isTaskFormOpen, setIsTaskFormOpen] = useState(false)
   const [taskTitle, setTaskTitle] = useState('')
   const [taskDescription, setTaskDescription] = useState('')
-  const [taskDueDate, setTaskDueDate] = useState(getToday)
+  const [taskDueDate, setTaskDueDate] = useState(getTodayIsoDate)
   const [taskStatus, setTaskStatus] = useState<TaskStatus>('pending')
   const [editingTask, setEditingTask] = useState<CollaboratorTask | null>(null)
   const [taskError, setTaskError] = useState<string | null>(null)
@@ -84,7 +73,7 @@ export function CollaboratorProjectArea({
   )
 
   function resetActivityForm(): void {
-    setActivityDate(getToday())
+    setActivityDate(getTodayIsoDate())
     setActivityDescription('')
     setEditingActivity(null)
     setActivityError(null)
@@ -111,9 +100,7 @@ export function CollaboratorProjectArea({
       await onSaveActivity(editingActivity ? { ...input, id: editingActivity.id } : input)
       resetActivityForm()
     } catch (cause) {
-      setActivityError(
-        cause instanceof Error ? cause.message : 'Não foi possível registrar a atividade.'
-      )
+      setActivityError(getErrorMessage(cause, 'Não foi possível registrar a atividade.'))
     }
   }
 
@@ -121,7 +108,7 @@ export function CollaboratorProjectArea({
     setIsTaskFormOpen(false)
     setTaskTitle('')
     setTaskDescription('')
-    setTaskDueDate(getToday())
+    setTaskDueDate(getTodayIsoDate())
     setTaskStatus('pending')
     setEditingTask(null)
     setTaskError(null)
@@ -131,7 +118,7 @@ export function CollaboratorProjectArea({
     setEditingTask(null)
     setTaskTitle('')
     setTaskDescription('')
-    setTaskDueDate(getToday())
+    setTaskDueDate(getTodayIsoDate())
     setTaskStatus('pending')
     setTaskError(null)
     setIsTaskFormOpen(true)
@@ -163,7 +150,7 @@ export function CollaboratorProjectArea({
       await onSaveTask(editingTask ? { ...input, id: editingTask.id } : input)
       resetTaskForm()
     } catch (cause) {
-      setTaskError(cause instanceof Error ? cause.message : 'Não foi possível salvar a tarefa.')
+      setTaskError(getErrorMessage(cause, 'Não foi possível salvar a tarefa.'))
     }
   }
 
@@ -244,7 +231,7 @@ export function CollaboratorProjectArea({
               <li key={activity.id}>
                 <div>
                   <time dateTime={activity.activity_date}>
-                    {formatDate(activity.activity_date)}
+                    {formatDateBR(activity.activity_date)}
                   </time>
                   <p>{activity.description}</p>
                 </div>
@@ -365,7 +352,7 @@ export function CollaboratorProjectArea({
                     </span>
                   </div>
                   {task.description && <p>{task.description}</p>}
-                  <time dateTime={task.due_date}>Prazo: {formatDate(task.due_date)}</time>
+                  <time dateTime={task.due_date}>Prazo: {formatDateBR(task.due_date)}</time>
                 </div>
                 <button
                   className="secondary-button"

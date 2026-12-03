@@ -55,7 +55,6 @@ export function useCollaborators(): UseCollaboratorsResult {
 
   async function createCollaborator(input: CreateCollaboratorInput): Promise<void> {
     setIsSaving(true)
-    setError(null)
 
     try {
       const createdCollaborator = await window.api.collaborators.create(input)
@@ -72,7 +71,6 @@ export function useCollaborators(): UseCollaboratorsResult {
 
   async function updateCollaborator(input: UpdateCollaboratorInput): Promise<void> {
     setIsSaving(true)
-    setError(null)
 
     try {
       const updatedCollaborator = await window.api.collaborators.update(input)

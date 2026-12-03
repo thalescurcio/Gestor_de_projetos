@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { formatDateBR, getErrorMessage, getTodayIsoDate } from '../../utils/formatters'
 import type {
   MeetingReport,
   MeetingReportInput,
@@ -12,18 +13,6 @@ interface MeetingReportsTabProps {
   onSave: (input: MeetingReportInput | UpdateMeetingReportInput) => Promise<void>
 }
 
-function getToday(): string {
-  const today = new Date()
-  const month = String(today.getMonth() + 1).padStart(2, '0')
-  const day = String(today.getDate()).padStart(2, '0')
-  return `${today.getFullYear()}-${month}-${day}`
-}
-
-function formatDate(value: string): string {
-  const [year, month, day] = value.split('-')
-  return `${day}/${month}/${year}`
-}
-
 export function MeetingReportsTab({
   reports,
   projectId,
@@ -32,14 +21,14 @@ export function MeetingReportsTab({
 }: MeetingReportsTabProps): React.JSX.Element {
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editingReport, setEditingReport] = useState<MeetingReport | null>(null)
-  const [meetingDate, setMeetingDate] = useState(getToday)
+  const [meetingDate, setMeetingDate] = useState(getTodayIsoDate)
   const [title, setTitle] = useState('')
   const [report, setReport] = useState('')
   const [error, setError] = useState<string | null>(null)
 
   function openCreateForm(): void {
     setEditingReport(null)
-    setMeetingDate(getToday())
+    setMeetingDate(getTodayIsoDate())
     setTitle('')
     setReport('')
     setError(null)
@@ -70,11 +59,7 @@ export function MeetingReportsTab({
       setIsFormOpen(false)
       setEditingReport(null)
     } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : 'Não foi possível salvar o relatório. Tente novamente.'
-      )
+      setError(getErrorMessage(cause, 'Não foi possível salvar o relatório. Tente novamente.'))
     }
   }
 
@@ -160,7 +145,7 @@ export function MeetingReportsTab({
               <div className="meeting-report-heading">
                 <div>
                   <time className="meeting-date" dateTime={item.meeting_date}>
-                    {formatDate(item.meeting_date)}
+                    {formatDateBR(item.meeting_date)}
                   </time>
                   <h4>{item.title}</h4>
                 </div>

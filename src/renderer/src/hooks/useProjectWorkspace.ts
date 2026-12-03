@@ -165,11 +165,15 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
   async function createCollaborator(input: CreateCollaboratorInput): Promise<void> {
     setIsSaving(true)
     try {
-      const updatedTeam = await window.api.projectWorkspace.team.create({
-        ...input,
-        project_id: projectId
-      })
+      const [updatedTeam, updatedCollaborators] = await Promise.all([
+        window.api.projectWorkspace.team.create({
+          ...input,
+          project_id: projectId
+        }),
+        window.api.collaborators.list()
+      ])
       setTeam(updatedTeam)
+      setAllCollaborators(updatedCollaborators)
     } finally {
       setIsSaving(false)
     }

@@ -1,9 +1,11 @@
 import { app, dialog, ipcMain, shell } from 'electron'
 import type Database from 'better-sqlite3'
 import { copyFile, mkdir, stat, unlink } from 'node:fs/promises'
-import { basename, extname, join, relative, resolve, sep } from 'node:path'
+import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { ProjectDocument, UploadProjectDocumentInput } from '../../shared/project-workspace'
+import { assertCollaboratorAssigned, assertProjectExists } from '../db/assertions'
+import { asRecord, getErrorMessage, isPositiveId } from '../utils/validation'
 
 interface ProjectDocumentRow extends ProjectDocument {
   storage_path: string
@@ -19,6 +21,7 @@ export function registerProjectDocumentHandlers(database: Database.Database): vo
       throw new Error('O identificador do projeto é inválido.')
     }
 
+    assertProjectExists(database, projectId)
     return database
       .prepare<[number], ProjectDocumentListRow>(
         `SELECT d.id, d.project_id, d.collaborator_id, c.name AS collaborator_name,
@@ -121,6 +124,7 @@ export function registerProjectDocumentHandlers(database: Database.Database): vo
 
     if (
       pathFromStorageRoot === '' ||
+      isAbsolute(pathFromStorageRoot) ||
       pathFromStorageRoot.startsWith(`..${sep}`) ||
       pathFromStorageRoot === '..' ||
       resolve(filePath) !== filePath
@@ -134,9 +138,9 @@ export function registerProjectDocumentHandlers(database: Database.Database): vo
 }
 
 function isUploadProjectDocumentInput(value: unknown): value is UploadProjectDocumentInput {
-  if (typeof value !== 'object' || value === null) return false
+  const input = asRecord(value)
+  if (!input) return false
 
-  const input = value as Record<string, unknown>
   return (
     isPositiveId(input.project_id) &&
     (input.collaborator_id === null || isPositiveId(input.collaborator_id)) &&
@@ -144,28 +148,17 @@ function isUploadProjectDocumentInput(value: unknown): value is UploadProjectDoc
   )
 }
 
-function isPositiveId(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
-}
-
 function validateDocumentRelations(
   database: Database.Database,
   input: UploadProjectDocumentInput
 ): number | null {
-  const project = database
-    .prepare<[number], { id: number }>('SELECT id FROM projects WHERE id = ?')
-    .get(input.project_id)
-  if (!project) throw new Error('O projeto não foi encontrado.')
-
-  if (input.collaborator_id !== null) {
-    const assignment = database
-      .prepare<[number, number], { collaborator_id: number }>(
-        `SELECT collaborator_id FROM project_collaborators
-         WHERE project_id = ? AND collaborator_id = ?`
-      )
-      .get(input.project_id, input.collaborator_id)
-    if (!assignment) throw new Error('Associe o colaborador ao projeto antes de enviar documentos.')
-  }
+  assertProjectExists(database, input.project_id)
+  assertCollaboratorAssigned(
+    database,
+    input.project_id,
+    input.collaborator_id,
+    'Associe o colaborador ao projeto antes de enviar documentos.'
+  )
 
   if (input.daily_activity_id === null) return input.collaborator_id
 
@@ -185,15 +178,12 @@ function validateDocumentRelations(
   }
 
   const collaboratorId = input.collaborator_id ?? activity.collaborator_id
-  if (collaboratorId !== null) {
-    const assignment = database
-      .prepare<[number, number], { collaborator_id: number }>(
-        `SELECT collaborator_id FROM project_collaborators
-         WHERE project_id = ? AND collaborator_id = ?`
-      )
-      .get(input.project_id, collaboratorId)
-    if (!assignment) throw new Error('O colaborador do registro não está associado ao projeto.')
-  }
+  assertCollaboratorAssigned(
+    database,
+    input.project_id,
+    collaboratorId,
+    'O colaborador do registro não está associado ao projeto.'
+  )
 
   return collaboratorId
 }
@@ -225,8 +215,4 @@ function getMimeType(extension: string): string {
     '.txt': 'text/plain'
   }
   return types[extension] ?? 'application/octet-stream'
-}
-
-function getErrorMessage(cause: unknown): string {
-  return cause instanceof Error ? cause.message : 'erro desconhecido'
 }

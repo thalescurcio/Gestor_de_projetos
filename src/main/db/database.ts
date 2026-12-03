@@ -21,6 +21,8 @@ export function initializeDatabase(): Database.Database {
   const database = new Database(join(app.getPath('userData'), 'gestor.db'))
 
   try {
+    database.pragma('journal_mode = WAL')
+    database.pragma('busy_timeout = 5000')
     database.pragma('foreign_keys = ON')
     database.exec(`
       CREATE TABLE IF NOT EXISTS schema_migrations (

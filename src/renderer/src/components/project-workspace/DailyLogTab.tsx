@@ -1,4 +1,10 @@
 import { useMemo, useState } from 'react'
+import {
+  formatDateBR,
+  formatFileSize,
+  getErrorMessage,
+  getTodayIsoDate
+} from '../../utils/formatters'
 import type {
   ProjectCollaborator,
   DailyActivity,
@@ -20,23 +26,6 @@ interface DailyLogTabProps {
   onOpenDocument: (documentId: number) => Promise<void>
 }
 
-function getToday(): string {
-  const today = new Date()
-  const month = String(today.getMonth() + 1).padStart(2, '0')
-  const day = String(today.getDate()).padStart(2, '0')
-  return `${today.getFullYear()}-${month}-${day}`
-}
-
-function formatDate(value: string): string {
-  const [year, month, day] = value.split('-')
-  return `${day}/${month}/${year}`
-}
-
-function formatFileSize(fileSize: number): string {
-  if (fileSize < 1024) return `${fileSize} bytes`
-  return `${(fileSize / 1024).toFixed(1)} KB`
-}
-
 export function DailyLogTab({
   projectId,
   team,
@@ -49,7 +38,7 @@ export function DailyLogTab({
   onOpenDocument
 }: DailyLogTabProps): React.JSX.Element {
   const [editingActivity, setEditingActivity] = useState<DailyActivity | null>(null)
-  const [activityDate, setActivityDate] = useState(getToday)
+  const [activityDate, setActivityDate] = useState(getTodayIsoDate)
   const [activityDescription, setActivityDescription] = useState('')
   const [activityCollaboratorId, setActivityCollaboratorId] = useState<number | null>(null)
   const [filterCollaboratorId, setFilterCollaboratorId] = useState('')
@@ -69,7 +58,7 @@ export function DailyLogTab({
 
   function resetForm(): void {
     setEditingActivity(null)
-    setActivityDate(getToday())
+    setActivityDate(getTodayIsoDate())
     setActivityDescription('')
     setActivityCollaboratorId(null)
     setError(null)
@@ -98,9 +87,7 @@ export function DailyLogTab({
       resetForm()
     } catch (cause) {
       setError(
-        cause instanceof Error
-          ? cause.message
-          : 'Não foi possível salvar o registro diário. Tente novamente.'
+        getErrorMessage(cause, 'Não foi possível salvar o registro diário. Tente novamente.')
       )
     }
   }
@@ -116,9 +103,7 @@ export function DailyLogTab({
       await onUploadDocument(input)
     } catch (cause) {
       setDocumentError(
-        cause instanceof Error
-          ? cause.message
-          : 'Não foi possível enviar o documento. Tente novamente.'
+        getErrorMessage(cause, 'Não foi possível enviar o documento. Tente novamente.')
       )
     }
   }
@@ -128,11 +113,14 @@ export function DailyLogTab({
     try {
       await onOpenDocument(documentId)
     } catch (cause) {
-      setDocumentError(
-        cause instanceof Error ? cause.message : 'Não foi possível abrir o documento selecionado.'
-      )
+      setDocumentError(getErrorMessage(cause, 'Não foi possível abrir o documento selecionado.'))
     }
   }
+
+  const hasMissingEditingCollaborator =
+    editingActivity !== null &&
+    editingActivity.collaborator_id !== null &&
+    !team.some((collaborator) => collaborator.id === editingActivity.collaborator_id)
 
   return (
     <div className="daily-log-sections">
@@ -171,6 +159,11 @@ export function DailyLogTab({
                 disabled={isSaving}
               >
                 <option value="">Atividade geral do projeto</option>
+                {hasMissingEditingCollaborator && editingActivity.collaborator_id !== null && (
+                  <option value={editingActivity.collaborator_id}>
+                    {editingActivity.collaborator_name ?? 'Colaborador anterior'}
+                  </option>
+                )}
                 {team.map((collaborator) => (
                   <option key={collaborator.id} value={collaborator.id}>
                     {collaborator.name}
@@ -250,7 +243,7 @@ export function DailyLogTab({
                   <tr key={activity.id}>
                     <td>
                       <time dateTime={activity.activity_date}>
-                        {formatDate(activity.activity_date)}
+                        {formatDateBR(activity.activity_date)}
                       </time>
                     </td>
                     <td>{activity.collaborator_name ?? 'Projeto'}</td>
@@ -305,7 +298,7 @@ export function DailyLogTab({
               <option value="">Sem atividade específica</option>
               {activities.map((activity) => (
                 <option key={activity.id} value={activity.id}>
-                  {formatDate(activity.activity_date)} — {activity.description.slice(0, 60)}
+                  {formatDateBR(activity.activity_date)} — {activity.description.slice(0, 60)}
                 </option>
               ))}
             </select>

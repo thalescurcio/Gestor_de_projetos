@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import type { Project } from '../../../shared/project'
 import { useProjectWorkspace } from '../hooks/useProjectWorkspace'
+import { formatProjectStatus } from '../utils/formatters'
 import { DailyLogTab } from './project-workspace/DailyLogTab'
 import { MeetingReportsTab } from './project-workspace/MeetingReportsTab'
 import { ProjectExpensesTab } from './project-workspace/ProjectExpensesTab'
 import { PartQuotationsTab } from './project-workspace/PartQuotationsTab'
 import { ProjectTeamTab } from './project-workspace/ProjectTeamTab'
-import type { ProjectExpenseInput } from '../../../shared/project-workspace'
+import type { ProductSearchResult } from '../../../shared/quotation'
 
 type WorkspaceTab = 'team' | 'meetings' | 'daily-log' | 'expenses' | 'quotations'
 
@@ -25,11 +26,11 @@ const tabs: { id: WorkspaceTab; label: string }[] = [
 
 export function ProjectWorkspace({ project, onBack }: ProjectWorkspaceProps): React.JSX.Element {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('team')
-  const [expenseDraft, setExpenseDraft] = useState<ProjectExpenseInput | null>(null)
+  const [selectedProductDraft, setSelectedProductDraft] = useState<ProductSearchResult | null>(null)
   const workspace = useProjectWorkspace(project.id)
 
-  function openExpenseDraft(draft: ProjectExpenseInput): void {
-    setExpenseDraft(draft)
+  function openProductInExpenses(product: ProductSearchResult): void {
+    setSelectedProductDraft(product)
     setActiveTab('expenses')
   }
 
@@ -43,7 +44,7 @@ export function ProjectWorkspace({ project, onBack }: ProjectWorkspaceProps): Re
           <h2>{project.name}</h2>
           {project.description && <p>{project.description}</p>}
         </div>
-        <span className="status-value">{project.status}</span>
+        <span className="status-value">{formatProjectStatus(project.status)}</span>
       </header>
 
       <nav className="workspace-tabs" aria-label={`Seções do projeto ${project.name}`}>
@@ -115,20 +116,25 @@ export function ProjectWorkspace({ project, onBack }: ProjectWorkspaceProps): Re
               onOpenDocument={workspace.openDocument}
             />
           )}
-          {activeTab === 'expenses' && (
+          <div hidden={activeTab !== 'expenses'}>
             <ProjectExpensesTab
               expenses={workspace.expenses}
               projectId={project.id}
               isSaving={workspace.isSaving}
-              initialExpenseDraft={expenseDraft}
-              onExpenseDraftDismiss={() => setExpenseDraft(null)}
+              key={
+                selectedProductDraft
+                  ? `${selectedProductDraft.link}:${selectedProductDraft.price}`
+                  : 'expenses'
+              }
+              selectedProductDraft={selectedProductDraft}
+              onProductDraftDismiss={() => setSelectedProductDraft(null)}
               onSave={(input) =>
                 'id' in input ? workspace.updateExpense(input) : workspace.createExpense(input)
               }
             />
-          )}
+          </div>
           {activeTab === 'quotations' && (
-            <PartQuotationsTab projectId={project.id} onQuotationSaved={openExpenseDraft} />
+            <PartQuotationsTab projectId={project.id} onProductSelected={openProductInExpenses} />
           )}
         </>
       )}

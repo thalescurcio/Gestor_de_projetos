@@ -42,6 +42,23 @@ export function CollaboratorFormDialog({
     event.preventDefault()
     setError(null)
 
+    const trimmedName = name.trim()
+    const trimmedEmail = email.trim()
+    const trimmedRole = role.trim()
+
+    if (!trimmedName) {
+      setError('Informe o nome do colaborador.')
+      return
+    }
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setError('Informe um e-mail válido para o colaborador.')
+      return
+    }
+    if (!trimmedRole) {
+      setError('Informe a função do colaborador.')
+      return
+    }
+
     const parsedHourlyRate = Number(hourlyRate)
     if (!Number.isFinite(parsedHourlyRate) || parsedHourlyRate < 0) {
       setError('Informe um valor por hora igual ou maior que zero.')
@@ -50,9 +67,9 @@ export function CollaboratorFormDialog({
 
     try {
       const input = {
-        name: name.trim(),
-        email: email.trim(),
-        role: role.trim(),
+        name: trimmedName,
+        email: trimmedEmail,
+        role: trimmedRole,
         default_hourly_rate: parsedHourlyRate,
         is_active: isActive
       }

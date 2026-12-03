@@ -6,6 +6,7 @@ import type {
   ProjectStatus,
   UpdateProjectInput
 } from '../../shared/project'
+import { asRecord, isPositiveId } from '../utils/validation'
 
 export function registerProjectsHandlers(database: Database.Database): void {
   ipcMain.handle('projects:list', (): Project[] =>
@@ -94,9 +95,9 @@ export function registerProjectsHandlers(database: Database.Database): void {
 }
 
 function isCreateProjectInput(value: unknown): value is CreateProjectInput {
-  if (typeof value !== 'object' || value === null) return false
+  const input = asRecord(value)
+  if (!input) return false
 
-  const input = value as Record<string, unknown>
   return (
     typeof input.name === 'string' &&
     typeof input.description === 'string' &&
@@ -105,13 +106,8 @@ function isCreateProjectInput(value: unknown): value is CreateProjectInput {
 }
 
 function isUpdateProjectInput(value: unknown): value is UpdateProjectInput {
-  if (typeof value !== 'object' || value === null) return false
+  const input = asRecord(value)
+  if (!input) return false
 
-  const input = value as Record<string, unknown>
-  return (
-    Number.isSafeInteger(input.id) &&
-    typeof input.id === 'number' &&
-    input.id > 0 &&
-    isCreateProjectInput(value)
-  )
+  return isPositiveId(input.id) && isCreateProjectInput(value)
 }

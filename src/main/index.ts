@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, ipcMain } from 'electron'
+import { app, shell, BrowserWindow } from 'electron'
 import { join } from 'path'
 import dotenv from 'dotenv'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
@@ -9,9 +9,9 @@ import { registerProjectDocumentHandlers } from './ipc/project-documents'
 import { registerProjectWorkspaceHandlers } from './ipc/project-workspace'
 import { registerProjectsHandlers } from './ipc/projects'
 import { registerQuotationsHandlers } from './ipc/quotations'
+import { parseHttpUrl } from './utils/validation'
 
 function createWindow(): void {
-  // Create the browser window.
   const mainWindow = new BrowserWindow({
     width: 900,
     height: 670,
@@ -29,8 +29,22 @@ function createWindow(): void {
   })
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
-    shell.openExternal(details.url)
+    const safeUrl = parseHttpUrl(details.url)
+    if (safeUrl) {
+      void shell.openExternal(safeUrl)
+    }
     return { action: 'deny' }
+  })
+
+  mainWindow.webContents.on('will-navigate', (event, targetUrl) => {
+    const devServerUrl = process.env['ELECTRON_RENDERER_URL']
+    const isAllowedDevNavigation =
+      is.dev && devServerUrl !== undefined && targetUrl.startsWith(devServerUrl)
+    const isLocalFileNavigation = targetUrl.startsWith('file://')
+
+    if (!isAllowedDevNavigation && !isLocalFileNavigation) {
+      event.preventDefault()
+    }
   })
 
   // HMR for renderer base on electron-vite cli.
@@ -68,9 +82,6 @@ app.whenReady().then(() => {
   registerProjectDocumentHandlers(database)
   registerQuotationsHandlers(database)
   app.on('before-quit', () => database.close())
-
-  // IPC test
-  ipcMain.on('ping', () => console.log('pong'))
 
   createWindow()
 

@@ -43,7 +43,6 @@ export function useProjects(): UseProjectsResult {
 
   async function createProject(input: CreateProjectInput): Promise<void> {
     setIsSaving(true)
-    setError(null)
 
     try {
       const createdProject = await window.api.projects.create(input)
@@ -63,7 +62,6 @@ export function useProjects(): UseProjectsResult {
 
   async function updateProject(input: UpdateProjectInput): Promise<void> {
     setIsSaving(true)
-    setError(null)
 
     try {
       const updatedProject = await window.api.projects.update(input)
