@@ -13,7 +13,7 @@ const validRequest = {
 
 describe('normalizeCep', () => {
   it('removes the hyphen from a formatted CEP', () => {
-    expect(normalizeCep('01001-000')).toBe('01001000')
+    expect(normalizeCep('12345-678')).toBe('12345678')
   })
 })
 
@@ -42,8 +42,10 @@ describe('validateShippingRequest', () => {
     ['a negative product price', { ...validRequest, product_price: -1 }],
     ['a null width', { ...validRequest, package_width_cm: null }],
     ['a zero length', { ...validRequest, package_length_cm: 0 }],
+    ['a zero weight', { ...validRequest, package_weight_kg: 0 }],
     ['a negative weight', { ...validRequest, package_weight_kg: -1 }],
-    ['a null origin CEP', { ...validRequest, origin_cep: null }]
+    ['a null origin CEP', { ...validRequest, origin_cep: null }],
+    ['an invalid origin CEP', { ...validRequest, origin_cep: '1234' }]
   ])('rejects %s', (_description, input) => {
     expect(() => validateShippingRequest(input)).toThrow()
   })
