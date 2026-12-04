@@ -78,6 +78,7 @@ export function ProjectWorkspace({ project, onBack }: ProjectWorkspaceProps): Re
         <>
           {activeTab === 'dashboard' && (
             <ProjectDashboardTab
+              projectName={project.name}
               expenses={workspace.expenses}
               activities={workspace.activities}
               team={workspace.team}

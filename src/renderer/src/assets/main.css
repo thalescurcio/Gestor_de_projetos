@@ -1207,7 +1207,7 @@ tbody td {
 }
 
 .project-dashboard-heading p,
-.project-dashboard-heading > span {
+.project-dashboard-actions > span {
   color: var(--text-secondary);
   font-size: 13px;
 }
@@ -1216,7 +1216,15 @@ tbody td {
   margin-top: 5px;
 }
 
-.project-dashboard-heading > span {
+.project-dashboard-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.project-dashboard-actions > span {
   flex: 0 0 auto;
   padding: 7px 10px;
   border: 1px solid var(--border);
@@ -1308,6 +1316,10 @@ tbody td {
     align-items: flex-start;
     flex-direction: column;
     gap: 12px;
+  }
+
+  .project-dashboard-actions {
+    justify-content: flex-start;
   }
 
   .project-dashboard-cards {

@@ -6,6 +6,7 @@ import type {
   UpdateCollaboratorInput
 } from '../shared/collaborator'
 import type { AppApi, CreateProjectInput, Project, UpdateProjectInput } from '../shared/project'
+import type { GenerateProjectReportInput } from '../shared/project-report'
 import type {
   CreateQuotationInput,
   DeleteQuotationInput,
@@ -292,6 +293,15 @@ const api: AppApi = {
         throw new Error('A resposta do IPC quotations:mercadolivre-shipping é inválida.')
       }
       return quote
+    }
+  },
+  reports: {
+    generate: async (input: GenerateProjectReportInput): Promise<string> => {
+      const filePath: unknown = await ipcRenderer.invoke('reports:generate', input)
+      if (typeof filePath !== 'string' || filePath.length === 0) {
+        throw new Error('A resposta do IPC reports:generate tem um formato inválido.')
+      }
+      return filePath
     }
   }
 }

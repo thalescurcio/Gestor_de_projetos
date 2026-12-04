@@ -1,5 +1,6 @@
 import type { Collaborator, CreateCollaboratorInput, UpdateCollaboratorInput } from './collaborator'
 import type { ProjectWorkspaceApi } from './project-workspace'
+import type { GenerateProjectReportInput } from './project-report'
 import type { QuotationsApi } from './quotation'
 
 export interface Project {
@@ -36,4 +37,7 @@ export interface AppApi {
   }
   projectWorkspace: ProjectWorkspaceApi
   quotations: QuotationsApi
+  reports: {
+    generate: (input: GenerateProjectReportInput) => Promise<string>
+  }
 }

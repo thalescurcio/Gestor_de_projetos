@@ -9,6 +9,7 @@ import { registerProjectDocumentHandlers } from './ipc/project-documents'
 import { registerProjectWorkspaceHandlers } from './ipc/project-workspace'
 import { registerProjectsHandlers } from './ipc/projects'
 import { registerQuotationsHandlers } from './ipc/quotations'
+import { registerReportsHandlers } from './ipc/reports'
 import { parseHttpUrl } from './utils/validation'
 
 function createWindow(): void {
@@ -81,6 +82,7 @@ app.whenReady().then(() => {
   registerProjectWorkspaceHandlers(database)
   registerProjectDocumentHandlers(database)
   registerQuotationsHandlers(database)
+  registerReportsHandlers()
   app.on('before-quit', () => database.close())
 
   createWindow()
