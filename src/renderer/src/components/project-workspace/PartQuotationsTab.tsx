@@ -158,13 +158,13 @@ export function PartQuotationsTab({
               required
               disabled={isLookingUpLink}
             />
-            <span id="quotation-product-link-help" className="quotation-link-help">
-              Consulta o preço atual e, em links de catálogo, carrega a oferta principal.
-            </span>
           </div>
           <button className="secondary-button" type="submit" disabled={isLookingUpLink}>
             {isLookingUpLink ? 'Consultando link...' : 'Buscar link'}
           </button>
+          <span id="quotation-product-link-help" className="quotation-link-help">
+            Consulta o preço atual e, em links de catálogo, carrega a oferta principal.
+          </span>
         </form>
 
         {linkError && (

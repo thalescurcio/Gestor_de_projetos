@@ -105,6 +105,33 @@ export interface UpdateProjectExpenseInput extends ProjectExpenseInput {
   id: number
 }
 
+export type ProjectEventType = 'reuniao' | 'prazo' | 'entrega'
+
+export interface ProjectEvent {
+  id: number
+  project_id: number
+  title: string
+  description: string
+  event_date: string
+  event_time: string
+  event_type: ProjectEventType
+  created_at: string
+}
+
+export interface ProjectEventInput {
+  project_id: number
+  title: string
+  description: string
+  event_date: string
+  event_time: string
+  event_type: ProjectEventType
+}
+
+export interface DeleteProjectEventInput {
+  id: number
+  project_id: number
+}
+
 export type CollaboratorTaskStatus = 'pending' | 'in_progress' | 'completed'
 
 export interface CollaboratorTask {
@@ -158,6 +185,11 @@ export interface ProjectWorkspaceApi {
     list: (projectId: number) => Promise<ProjectExpense[]>
     create: (input: ProjectExpenseInput) => Promise<ProjectExpense>
     update: (input: UpdateProjectExpenseInput) => Promise<ProjectExpense>
+  }
+  events: {
+    list: (projectId: number) => Promise<ProjectEvent[]>
+    create: (input: ProjectEventInput) => Promise<ProjectEvent>
+    delete: (input: DeleteProjectEventInput) => Promise<void>
   }
   tasks: {
     list: (projectId: number) => Promise<CollaboratorTask[]>

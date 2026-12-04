@@ -21,7 +21,7 @@ export async function generateProjectReport(
   projectName: string,
   projectData: ProjectReportData
 ): Promise<string> {
-  const fileName = `Relatorio_${sanitizeProjectName(projectName)}.pdf`
+  const fileName = `Relatorio_${sanitizeProjectName(projectName)}_${formatReportFileTimestamp(new Date())}.pdf`
   const filePath = join(app.getPath('documents'), fileName)
   const document = new PDFDocument({
     size: 'A4',
@@ -292,6 +292,11 @@ function getContentBottom(document: PDFKit.PDFDocument): number {
 function formatReportDate(value: string): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
   return match ? `${match[3]}/${match[2]}/${match[1]}` : value
+}
+
+function formatReportFileTimestamp(date: Date): string {
+  const pad = (value: number, length = 2): string => String(value).padStart(length, '0')
+  return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}_${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}_${pad(date.getMilliseconds(), 3)}`
 }
 
 function sanitizeProjectName(projectName: string): string {

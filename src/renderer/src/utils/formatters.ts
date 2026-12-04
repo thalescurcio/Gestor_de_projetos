@@ -7,20 +7,24 @@ const dateTimeFormatter = new Intl.DateTimeFormat('pt-BR', {
   dateStyle: 'short',
   timeStyle: 'short'
 })
+const hoursFormatter = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 })
 
 export function formatCurrencyBRL(value: number): string {
   return currencyFormatter.format(value)
 }
 
 export function formatHoursWorked(value: number): string {
-  return new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 }).format(value)
+  return hoursFormatter.format(value)
+}
+
+export function formatIsoDate(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${date.getFullYear()}-${month}-${day}`
 }
 
 export function getTodayIsoDate(): string {
-  const today = new Date()
-  const month = String(today.getMonth() + 1).padStart(2, '0')
-  const day = String(today.getDate()).padStart(2, '0')
-  return `${today.getFullYear()}-${month}-${day}`
+  return formatIsoDate(new Date())
 }
 
 export function formatDateBR(value: string): string {

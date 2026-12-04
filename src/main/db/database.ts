@@ -9,6 +9,7 @@ import projectWorkspaceMigration from './migrations/003_project_workspace.sql?ra
 import collaboratorTasksMigration from './migrations/004_collaborator_tasks.sql?raw'
 import quotationsMigration from './migrations/005_quotations.sql?raw'
 import activityHoursMigration from './migrations/007_activity_hours.sql?raw'
+import projectEventsMigration from './migrations/008_project_events.sql?raw'
 
 const migrations = [
   { name: '001_init.sql', sql: initialMigration },
@@ -16,7 +17,8 @@ const migrations = [
   { name: '003_project_workspace.sql', sql: projectWorkspaceMigration },
   { name: '004_collaborator_tasks.sql', sql: collaboratorTasksMigration },
   { name: '005_quotations.sql', sql: quotationsMigration },
-  { name: '007_activity_hours.sql', sql: activityHoursMigration }
+  { name: '007_activity_hours.sql', sql: activityHoursMigration },
+  { name: '008_project_events.sql', sql: projectEventsMigration }
 ]
 
 export function initializeDatabase(): Database.Database {

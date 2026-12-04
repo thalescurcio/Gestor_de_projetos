@@ -67,7 +67,7 @@ app.whenReady().then(() => {
   dotenv.config({ path: envPath })
 
   // Set app user model id for windows
-  electronApp.setAppUserModelId('com.electron')
+  electronApp.setAppUserModelId('com.gestorprojetos.app')
 
   // Default open or close DevTools by F12 in development
   // and ignore CommandOrControl + R in production.

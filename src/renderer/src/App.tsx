@@ -11,7 +11,7 @@ type AppSection = 'projects' | 'collaborators'
 function App(): React.JSX.Element {
   const { projects, isLoading, isSaving, error, createProject, updateProject } = useProjects()
   const [activeSection, setActiveSection] = useState<AppSection>('projects')
-  const [projectToEdit, setProjectToEdit] = useState<(typeof projects)[number] | null>(null)
+  const [projectToEdit, setProjectToEdit] = useState<Project | null>(null)
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [selectedProject, setSelectedProject] = useState<Project | null>(null)
 

@@ -20,6 +20,7 @@ import type {
 import type {
   CollaboratorTask,
   CollaboratorTaskInput,
+  DeleteProjectEventInput,
   DailyActivity,
   DailyActivityInput,
   CreateProjectCollaboratorInput,
@@ -30,6 +31,8 @@ import type {
   ProjectDocument,
   ProjectExpense,
   ProjectExpenseInput,
+  ProjectEvent,
+  ProjectEventInput,
   UpdateCollaboratorTaskInput,
   UpdateDailyActivityInput,
   UpdateMeetingReportInput,
@@ -220,6 +223,25 @@ const api: AppApi = {
           throw new Error('A resposta do IPC project-expenses:update é inválida.')
         }
         return expense
+      }
+    },
+    events: {
+      list: async (projectId: number): Promise<ProjectEvent[]> => {
+        const events: unknown = await ipcRenderer.invoke('events:list', projectId)
+        if (!isArrayOf(events, isProjectEvent)) {
+          throw new Error('A resposta do IPC events:list é inválida.')
+        }
+        return events
+      },
+      create: async (input: ProjectEventInput): Promise<ProjectEvent> => {
+        const event: unknown = await ipcRenderer.invoke('events:create', input)
+        if (!isProjectEvent(event)) {
+          throw new Error('A resposta do IPC events:create é inválida.')
+        }
+        return event
+      },
+      delete: async (input: DeleteProjectEventInput): Promise<void> => {
+        await ipcRenderer.invoke('events:delete', input)
       }
     },
     tasks: {
@@ -418,6 +440,25 @@ function isMeetingReport(value: unknown): value is MeetingReport {
     typeof report.report === 'string' &&
     typeof report.created_at === 'string' &&
     typeof report.updated_at === 'string'
+  )
+}
+
+function isProjectEvent(value: unknown): value is ProjectEvent {
+  if (typeof value !== 'object' || value === null) return false
+  const event = value as Record<string, unknown>
+  return (
+    isPositiveId(event.id) &&
+    isPositiveId(event.project_id) &&
+    typeof event.title === 'string' &&
+    typeof event.description === 'string' &&
+    typeof event.event_date === 'string' &&
+    /^\d{4}-\d{2}-\d{2}$/.test(event.event_date) &&
+    typeof event.event_time === 'string' &&
+    /^([01]\d|2[0-3]):([0-5]\d)$/.test(event.event_time) &&
+    (event.event_type === 'reuniao' ||
+      event.event_type === 'prazo' ||
+      event.event_type === 'entrega') &&
+    typeof event.created_at === 'string'
   )
 }
 

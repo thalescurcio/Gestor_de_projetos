@@ -5,8 +5,11 @@ import type {
   CollaboratorTaskInput,
   DailyActivity,
   DailyActivityInput,
+  DeleteProjectEventInput,
   MeetingReport,
   MeetingReportInput,
+  ProjectEvent,
+  ProjectEventInput,
   ProjectCollaborator,
   ProjectDocument,
   ProjectExpense,
@@ -26,6 +29,7 @@ interface UseProjectWorkspaceResult {
   documents: ProjectDocument[]
   expenses: ProjectExpense[]
   tasks: CollaboratorTask[]
+  events: ProjectEvent[]
   isLoading: boolean
   isSaving: boolean
   isUploading: boolean
@@ -41,6 +45,8 @@ interface UseProjectWorkspaceResult {
   openDocument: (documentId: number) => Promise<void>
   createExpense: (input: ProjectExpenseInput) => Promise<void>
   updateExpense: (input: UpdateProjectExpenseInput) => Promise<void>
+  createProjectEvent: (input: ProjectEventInput) => Promise<void>
+  deleteProjectEvent: (input: DeleteProjectEventInput) => Promise<void>
   createTask: (input: CollaboratorTaskInput) => Promise<void>
   updateTask: (input: UpdateCollaboratorTaskInput) => Promise<void>
 }
@@ -67,6 +73,15 @@ function sortTasksByDueDate(tasks: CollaboratorTask[]): CollaboratorTask[] {
   )
 }
 
+function sortProjectEvents(events: ProjectEvent[]): ProjectEvent[] {
+  return [...events].sort(
+    (first, second) =>
+      first.event_date.localeCompare(second.event_date) ||
+      first.event_time.localeCompare(second.event_time) ||
+      first.id - second.id
+  )
+}
+
 export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResult {
   const [team, setTeam] = useState<ProjectCollaborator[]>([])
   const [allCollaborators, setAllCollaborators] = useState<Collaborator[]>([])
@@ -75,6 +90,7 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
   const [documents, setDocuments] = useState<ProjectDocument[]>([])
   const [expenses, setExpenses] = useState<ProjectExpense[]>([])
   const [tasks, setTasks] = useState<CollaboratorTask[]>([])
+  const [events, setEvents] = useState<ProjectEvent[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
   const [isUploading, setIsUploading] = useState(false)
@@ -90,7 +106,8 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
       window.api.projectWorkspace.activities.list(projectId),
       window.api.projectWorkspace.documents.list(projectId),
       window.api.projectWorkspace.expenses.list(projectId),
-      window.api.projectWorkspace.tasks.list(projectId)
+      window.api.projectWorkspace.tasks.list(projectId),
+      window.api.projectWorkspace.events.list(projectId)
     ])
       .then(
         ([
@@ -100,7 +117,8 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
           loadedActivities,
           loadedDocuments,
           loadedExpenses,
-          loadedTasks
+          loadedTasks,
+          loadedEvents
         ]) => {
           if (!isActive) return
           setAllCollaborators(collaborators)
@@ -110,6 +128,7 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
           setDocuments(sortByDateDescending(loadedDocuments, 'uploaded_at'))
           setExpenses(sortByDateDescending(loadedExpenses, 'expense_date'))
           setTasks(sortTasksByDueDate(loadedTasks))
+          setEvents(sortProjectEvents(loadedEvents))
         }
       )
       .catch((cause: unknown) => {
@@ -270,6 +289,26 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
     }
   }
 
+  async function createProjectEvent(input: ProjectEventInput): Promise<void> {
+    setIsSaving(true)
+    try {
+      const event = await window.api.projectWorkspace.events.create(input)
+      setEvents((current) => sortProjectEvents([...current, event]))
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  async function deleteProjectEvent(input: DeleteProjectEventInput): Promise<void> {
+    setIsSaving(true)
+    try {
+      await window.api.projectWorkspace.events.delete(input)
+      setEvents((current) => current.filter((event) => event.id !== input.id))
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
   async function createTask(input: CollaboratorTaskInput): Promise<void> {
     setIsSaving(true)
     try {
@@ -300,6 +339,7 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
     documents,
     expenses,
     tasks,
+    events,
     isLoading,
     isSaving,
     isUploading,
@@ -315,6 +355,8 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
     openDocument,
     createExpense,
     updateExpense,
+    createProjectEvent,
+    deleteProjectEvent,
     createTask,
     updateTask
   }
