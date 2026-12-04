@@ -39,5 +39,8 @@ codex
 # Checar erros de código (Lint):
 npm run lint
 
+# Executar testes automatizados:
+npm run test
+
 # Gerar o instalador final do Windows:
 npm run build

@@ -1,26 +1,33 @@
-# gestor-projetos
+# Gestor de Projetos
 
-An Electron application with React and TypeScript
+Sistema desktop de gestão de projetos, controle financeiro e cotações.
 
-## Recommended IDE Setup
+## Funcionalidades
+- Cadastro e acompanhamento de projetos, colaboradores e atividades.
+- Controle de horas, pagamentos, despesas e documentos.
+- Cotações de produtos e frete.
+- Dashboard, agenda, checklist burocrático e relatórios em PDF.
 
+## Configuração da IDE
 - [VSCode](https://code.visualstudio.com/) + [ESLint](https://marketplace.visualstudio.com/items?itemName=dbaeumer.vscode-eslint) + [Prettier](https://marketplace.visualstudio.com/items?itemName=esbenp.prettier-vscode)
 
-## Project Setup
-
-### Install
-
+## Instalação
 ```bash
-$ npm install
+npm install
 ```
 
-### Development
-
+## Desenvolvimento
 ```bash
-$ npm run dev
+npm run dev
 ```
 
-### Cotações e credenciais
+## Testes
+Execute os testes automatizados com:
+```bash
+npm run test
+```
+
+## Cotações e credenciais
 
 Copie `.env.example` para `.env` na raiz do projeto durante o desenvolvimento e preencha
 `SERPAPI_KEY` e `MELHOR_ENVIO_TOKEN` com credenciais válidas. Para consultar anúncios e fretes
@@ -35,15 +42,14 @@ de produção. Em uma versão empacotada, coloque o arquivo `.env` em `app.getPa
 Não compartilhe nem versione arquivos `.env`; credenciais expostas devem ser revogadas e
 substituídas.
 
-### Build
-
+## Build
 ```bash
-# For windows
-$ npm run build:win
+# Windows
+npm run build:win
 
-# For macOS
-$ npm run build:mac
+# macOS
+npm run build:mac
 
-# For Linux
-$ npm run build:linux
+# Linux
+npm run build:linux
 ```
