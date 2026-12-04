@@ -193,14 +193,14 @@ export function ProjectTeamTab({
                   <td>
                     <div className="table-actions">
                       <button
-                        className="secondary-button"
+                        className="primary-button"
                         type="button"
                         onClick={() => setSelectedCollaborator(collaborator)}
                       >
                         Abrir área
                       </button>
                       <button
-                        className="secondary-button"
+                        className="danger-button"
                         type="button"
                         disabled={isSaving}
                         onClick={() => handleRemove(collaborator.id)}

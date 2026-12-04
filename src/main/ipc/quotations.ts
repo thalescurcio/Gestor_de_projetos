@@ -3,13 +3,13 @@ import type Database from 'better-sqlite3'
 import type {
   CreateQuotationInput,
   MercadoLivreShippingRequest,
-  Quotation,
-  ShippingRequest
+  Quotation
 } from '../../shared/quotation'
 import { assertProjectExists } from '../db/assertions'
 import { calculateMercadoLivreShipping, searchMercadoLivreProduct } from '../services/mercadolivre'
 import { calculateShippingRates } from '../services/melhor-envio'
 import { searchProducts } from '../services/serpapi'
+import { normalizeCep, requireCep, validateShippingRequest } from '../utils/shipping-validation'
 import { asRecord, parseHttpUrl, requireId, roundCurrency } from '../utils/validation'
 
 interface ValidatedCreateQuotationInput extends CreateQuotationInput {
@@ -121,21 +121,6 @@ function validateCreateQuotationInput(value: unknown): ValidatedCreateQuotationI
   }
 }
 
-function validateShippingRequest(value: unknown): ShippingRequest {
-  const input = asRecord(value)
-  if (!input) throw new Error('Os dados para cálculo do frete são inválidos.')
-
-  return {
-    origin_cep: requireCep(input.origin_cep),
-    delivery_cep: requireCep(input.delivery_cep),
-    product_price: requireAmount(input.product_price, 'preço do produto'),
-    package_width_cm: requirePositiveNumber(input.package_width_cm, 'largura'),
-    package_height_cm: requirePositiveNumber(input.package_height_cm, 'altura'),
-    package_length_cm: requirePositiveNumber(input.package_length_cm, 'comprimento'),
-    package_weight_kg: requirePositiveNumber(input.package_weight_kg, 'peso')
-  }
-}
-
 function validateMercadoLivreShippingRequest(value: unknown): MercadoLivreShippingRequest {
   const input = asRecord(value)
   if (!input) throw new Error('Os dados para cálculo do frete são inválidos.')
@@ -162,28 +147,10 @@ function requireAmount(value: unknown, label: string): number {
   return value
 }
 
-function requirePositiveNumber(value: unknown, label: string): number {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
-    throw new Error(`Informe um valor válido para ${label}.`)
-  }
-  return value
-}
-
-function requireCep(value: unknown): string {
-  if (typeof value !== 'string' || !/^\d{5}-?\d{3}$/.test(value.trim())) {
-    throw new Error('Informe um CEP válido com 8 dígitos.')
-  }
-  return value.trim()
-}
-
 function requireHttpUrl(value: unknown): string {
   const safeUrl = parseHttpUrl(value)
   if (!safeUrl) {
     throw new Error('O link do produto precisa ser uma URL HTTP ou HTTPS válida.')
   }
   return safeUrl
-}
-
-function normalizeCep(value: string): string {
-  return value.replace(/\D/g, '')
 }

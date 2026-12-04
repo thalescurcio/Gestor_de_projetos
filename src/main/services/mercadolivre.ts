@@ -5,6 +5,7 @@ import type {
   ProductSearchResult,
   ShippingOption
 } from '../../shared/quotation'
+import { normalizeCep } from '../utils/shipping-validation'
 import { asRecord, getNonEmptyString, parseHttpUrl } from '../utils/validation'
 
 const apiBaseUrl = 'https://api.mercadolibre.com'
@@ -285,8 +286,4 @@ function parseFiniteNumber(value: unknown): number | null {
   if (typeof value !== 'string' || value.trim().length === 0) return null
   const parsed = Number(value)
   return Number.isFinite(parsed) ? parsed : null
-}
-
-function normalizeCep(value: string): string {
-  return value.replace(/\D/g, '')
 }

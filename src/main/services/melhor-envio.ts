@@ -1,5 +1,6 @@
 import axios from 'axios'
 import type { ShippingOption, ShippingRequest } from '../../shared/quotation'
+import { normalizeCep } from '../utils/shipping-validation'
 import { asRecord, getNonEmptyString } from '../utils/validation'
 
 export async function calculateShippingRates(input: ShippingRequest): Promise<ShippingOption[]> {
@@ -116,8 +117,4 @@ function parseFiniteNumber(value: unknown): number | null {
   if (typeof value !== 'string' || value.trim().length === 0) return null
   const parsed = Number(value)
   return Number.isFinite(parsed) ? parsed : null
-}
-
-function normalizeCep(value: string): string {
-  return value.replace(/\D/g, '')
 }

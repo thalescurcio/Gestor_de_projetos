@@ -6,13 +6,8 @@ import type {
   UpdateDailyActivityInput
 } from '../../../shared/project-workspace'
 import { assertCollaboratorAssigned, assertProjectExists } from '../../db/assertions'
-import {
-  asRecord,
-  isDateString,
-  isPositiveId,
-  requireId,
-  roundCurrency
-} from '../../utils/validation'
+import { calculateTotalPayment } from '../../utils/financial'
+import { asRecord, isDateString, isPositiveId, requireId } from '../../utils/validation'
 
 export function registerDailyActivityHandlers(database: Database.Database): void {
   ipcMain.handle('daily-activities:list', (_event, projectId: unknown): DailyActivity[] => {
@@ -138,14 +133,6 @@ function getHourlyRateSnapshot(database: Database.Database, collaboratorId: numb
   }
 
   return collaborator.default_hourly_rate
-}
-
-function calculateTotalPayment(hoursWorked: number, hourlyRateSnapshot: number): number {
-  const totalPayment = roundCurrency(hoursWorked * hourlyRateSnapshot)
-  if (!Number.isFinite(totalPayment)) {
-    throw new Error('O pagamento calculado excede o valor permitido.')
-  }
-  return totalPayment
 }
 
 function listDailyActivities(database: Database.Database, projectId: number): DailyActivity[] {

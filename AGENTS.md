@@ -3,7 +3,7 @@
 ## Stack
 - Electron + React + TypeScript (strict)
 - SQLite via better-sqlite3
-- Tailwind CSS + shadcn/ui
+- CSS puro na interface
 - electron-vite
 
 ## Regras de Desenvolvimento
@@ -12,6 +12,11 @@
 - Nomes de tabelas/colunas do banco: inglês, snake_case.
 - Toda comunicação com o banco de dados deve passar por IPC. O renderer NUNCA acessa o SQLite diretamente.
 - Nunca use o tipo `any` no TypeScript. Prefira `unknown` + validação.
+
+## Qualidade e Testes
+- Execute `npm run test` durante o desenvolvimento para rodar os testes com Vitest.
+- Execute `npm run test -- --run` para uma execução única antes de concluir uma alteração.
+- Use também `npm run typecheck`, `npm run lint` e `npm run build` para validar o projeto.
 
 ## Estrutura de Pastas
 - src/main/      → processo principal (Electron, banco de dados, IPC)

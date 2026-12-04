@@ -122,7 +122,7 @@ function App(): React.JSX.Element {
                           <td>
                             <div className="table-actions">
                               <button
-                                className="secondary-button"
+                                className="primary-button"
                                 type="button"
                                 onClick={() => setSelectedProject(project)}
                               >
