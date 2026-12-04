@@ -51,6 +51,25 @@ function getQuotationJustification(
   return `Cotação de ${product.store}. Frete estimado via ${shipping.carrier} (${shipping.service_name}) para o CEP ${formatCep(deliveryCep)}. Produto: ${formatCurrencyBRL(product.price)}; frete: ${formatCurrencyBRL(shipping.price)}. Link: ${product.link}`
 }
 
+function isMercadoLivreProduct(product: ProductSearchResult): boolean {
+  const store = product.store.toLowerCase()
+  if (store.includes('mercado livre') || store.includes('mercadolivre')) return true
+
+  try {
+    const hostname = new URL(product.link).hostname.toLowerCase()
+    return (
+      hostname === 'mercadolivre.com.br' ||
+      hostname.endsWith('.mercadolivre.com.br') ||
+      hostname === 'mercadolivre.com' ||
+      hostname.endsWith('.mercadolivre.com') ||
+      hostname === 'mercadolibre.com' ||
+      hostname.endsWith('.mercadolibre.com')
+    )
+  } catch {
+    return false
+  }
+}
+
 export function ProjectExpensesTab({
   expenses,
   projectId,
@@ -65,6 +84,8 @@ export function ProjectExpensesTab({
   const [expenseDate, setExpenseDate] = useState(getTodayIsoDate)
   const [expenseType, setExpenseType] = useState<ExpenseType>('supply')
   const [description, setDescription] = useState(selectedProductDraft?.title ?? '')
+  const [productTitle, setProductTitle] = useState(selectedProductDraft?.title ?? '')
+  const [productPrice, setProductPrice] = useState(selectedProductDraft?.price ?? 0)
   const [justification, setJustification] = useState(
     selectedProductDraft ? getProductJustification(selectedProductDraft) : ''
   )
@@ -80,6 +101,11 @@ export function ProjectExpensesTab({
   const [shippingError, setShippingError] = useState<string | null>(null)
   const [quotationError, setQuotationError] = useState<string | null>(null)
   const [savedQuotation, setSavedQuotation] = useState<Quotation | null>(null)
+  const activeProductDraft = selectedProductDraft
+    ? { ...selectedProductDraft, title: productTitle, price: productPrice }
+    : null
+  const usesMercadoLivre =
+    selectedProductDraft !== null && isMercadoLivreProduct(selectedProductDraft)
 
   function resetForm(): void {
     setIsFormOpen(false)
@@ -122,7 +148,7 @@ export function ProjectExpensesTab({
   }
 
   function updatePackageDetail(field: keyof typeof initialPackage, value: string): void {
-    if (!selectedProductDraft) return
+    if (!activeProductDraft) return
     setPackageDetails((current) => ({ ...current, [field]: value }))
     setShippingOptions([])
     setSelectedShippingId(null)
@@ -130,17 +156,18 @@ export function ProjectExpensesTab({
     setShippingError(null)
     setQuotationError(null)
     setSavedQuotation(null)
-    setAmount(selectedProductDraft.price.toFixed(2))
-    setJustification(getProductJustification(selectedProductDraft))
+    setAmount(activeProductDraft.price.toFixed(2))
+    setJustification(getProductJustification(activeProductDraft))
   }
 
-  function selectShippingOption(option: ShippingOption): void {
-    if (!selectedProductDraft) return
+  function selectShippingOption(
+    option: ShippingOption,
+    product: ProductSearchResult | null = activeProductDraft
+  ): void {
+    if (!product) return
     setSelectedShippingId(option.service_id)
-    setAmount(roundCurrency(selectedProductDraft.price + option.price).toFixed(2))
-    setJustification(
-      getQuotationJustification(selectedProductDraft, option, packageDetails.delivery_cep)
-    )
+    setAmount(roundCurrency(product.price + option.price).toFixed(2))
+    setJustification(getQuotationJustification(product, option, packageDetails.delivery_cep))
     setQuotationError(null)
   }
 
@@ -155,24 +182,45 @@ export function ProjectExpensesTab({
     setHasCalculatedShipping(false)
     setIsCalculatingShipping(true)
     setSavedQuotation(null)
-    setAmount(selectedProductDraft.price.toFixed(2))
-    setJustification(getProductJustification(selectedProductDraft))
-
-    const request: ShippingRequest = {
-      origin_cep: packageDetails.origin_cep,
-      delivery_cep: packageDetails.delivery_cep,
-      product_price: selectedProductDraft.price,
-      package_width_cm: Number(packageDetails.package_width_cm),
-      package_height_cm: Number(packageDetails.package_height_cm),
-      package_length_cm: Number(packageDetails.package_length_cm),
-      package_weight_kg: Number(packageDetails.package_weight_kg)
-    }
+    const product = activeProductDraft ?? selectedProductDraft
+    setAmount(product.price.toFixed(2))
+    setJustification(getProductJustification(product))
 
     try {
-      const options = await window.api.quotations.calculateShipping(request)
+      let options: ShippingOption[]
+      let productForQuote = product
+      if (usesMercadoLivre) {
+        const quote = await window.api.quotations.calculateMercadoLivreShipping({
+          url: product.link,
+          delivery_cep: packageDetails.delivery_cep
+        })
+        productForQuote = {
+          ...product,
+          title: quote.product_title,
+          price: quote.product_price
+        }
+        setProductTitle(quote.product_title)
+        setProductPrice(quote.product_price)
+        setDescription(quote.product_title)
+        setAmount(quote.product_price.toFixed(2))
+        setJustification(getProductJustification(productForQuote))
+        options = quote.options
+      } else {
+        const request: ShippingRequest = {
+          origin_cep: packageDetails.origin_cep,
+          delivery_cep: packageDetails.delivery_cep,
+          product_price: product.price,
+          package_width_cm: Number(packageDetails.package_width_cm),
+          package_height_cm: Number(packageDetails.package_height_cm),
+          package_length_cm: Number(packageDetails.package_length_cm),
+          package_weight_kg: Number(packageDetails.package_weight_kg)
+        }
+        options = await window.api.quotations.calculateShipping(request)
+      }
+
       setShippingOptions(options)
       setHasCalculatedShipping(true)
-      if (options.length > 0) selectShippingOption(options[0])
+      if (options.length > 0) selectShippingOption(options[0], productForQuote)
     } catch (cause) {
       setShippingError(getErrorMessage(cause, 'Não foi possível calcular o frete.'))
     } finally {
@@ -181,7 +229,7 @@ export function ProjectExpensesTab({
   }
 
   async function handleSaveQuotation(): Promise<void> {
-    if (!selectedProductDraft || selectedShippingId === null || savedQuotation) return
+    if (!activeProductDraft || selectedShippingId === null || savedQuotation) return
     const shippingOption = shippingOptions.find(
       (option) => option.service_id === selectedShippingId
     )
@@ -192,17 +240,17 @@ export function ProjectExpensesTab({
     try {
       const quotation = await window.api.quotations.create({
         project_id: projectId,
-        product_name: selectedProductDraft.title,
-        platform: selectedProductDraft.store,
-        product_price: selectedProductDraft.price,
+        product_name: activeProductDraft.title,
+        platform: activeProductDraft.store,
+        product_price: activeProductDraft.price,
         shipping_cost: shippingOption.price,
         delivery_cep: packageDetails.delivery_cep,
-        url: selectedProductDraft.link
+        url: activeProductDraft.link
       })
       setSavedQuotation(quotation)
       setAmount(quotation.total_cost.toFixed(2))
       setJustification(
-        getQuotationJustification(selectedProductDraft, shippingOption, packageDetails.delivery_cep)
+        getQuotationJustification(activeProductDraft, shippingOption, packageDetails.delivery_cep)
       )
     } catch (cause) {
       setQuotationError(getErrorMessage(cause, 'Não foi possível salvar a cotação.'))
@@ -263,10 +311,11 @@ export function ProjectExpensesTab({
       {isFormOpen && selectedProductDraft && (
         <div className="expense-shipping">
           <div className="quotation-draft-notice" role="status">
-            <strong>{selectedProductDraft.title}</strong>
+            <strong>{activeProductDraft?.title ?? selectedProductDraft.title}</strong>
             <span>
               {' '}
-              · {selectedProductDraft.store} · {formatCurrencyBRL(selectedProductDraft.price)}
+              · {selectedProductDraft.store} ·{' '}
+              {formatCurrencyBRL(activeProductDraft?.price ?? selectedProductDraft.price)}
             </span>
             <a href={selectedProductDraft.link} target="_blank" rel="noreferrer">
               {' '}
@@ -276,27 +325,30 @@ export function ProjectExpensesTab({
           <div className="panel-heading">
             <h4>Calcular frete para esta despesa</h4>
             <p>
-              Informe os CEPs e as dimensões da embalagem. O cálculo é uma estimativa do Melhor
-              Envio e pode diferir do valor exibido no checkout da loja.
+              {usesMercadoLivre
+                ? 'O Mercado Livre consulta o preço atual do anúncio e as opções de Mercado Envios para o CEP informado.'
+                : 'Informe os CEPs e as dimensões da embalagem. O cálculo é uma estimativa do Melhor Envio e pode diferir do valor exibido no checkout da loja.'}
             </p>
           </div>
           <form className="quotation-shipping-form" onSubmit={handleCalculateShipping}>
             <div className="quotation-shipping-fields">
-              <div className="form-field">
-                <label htmlFor="expense-shipping-origin-cep">CEP de origem</label>
-                <input
-                  id="expense-shipping-origin-cep"
-                  type="text"
-                  inputMode="numeric"
-                  pattern="\d{5}-?\d{3}"
-                  title="Informe um CEP com 8 dígitos."
-                  value={packageDetails.origin_cep}
-                  onChange={(event) => updatePackageDetail('origin_cep', event.target.value)}
-                  placeholder="00000-000"
-                  required
-                  disabled={isCalculatingShipping || isSavingQuotation || savedQuotation !== null}
-                />
-              </div>
+              {!usesMercadoLivre && (
+                <div className="form-field">
+                  <label htmlFor="expense-shipping-origin-cep">CEP de origem</label>
+                  <input
+                    id="expense-shipping-origin-cep"
+                    type="text"
+                    inputMode="numeric"
+                    pattern="\d{5}-?\d{3}"
+                    title="Informe um CEP com 8 dígitos."
+                    value={packageDetails.origin_cep}
+                    onChange={(event) => updatePackageDetail('origin_cep', event.target.value)}
+                    placeholder="00000-000"
+                    required
+                    disabled={isCalculatingShipping || isSavingQuotation || savedQuotation !== null}
+                  />
+                </div>
+              )}
               <div className="form-field">
                 <label htmlFor="expense-shipping-delivery-cep">CEP de entrega</label>
                 <input
@@ -312,58 +364,78 @@ export function ProjectExpensesTab({
                   disabled={isCalculatingShipping || isSavingQuotation || savedQuotation !== null}
                 />
               </div>
-              <div className="form-field">
-                <label htmlFor="expense-shipping-weight">Peso (kg)</label>
-                <input
-                  id="expense-shipping-weight"
-                  type="number"
-                  min="0.01"
-                  step="0.01"
-                  value={packageDetails.package_weight_kg}
-                  onChange={(event) => updatePackageDetail('package_weight_kg', event.target.value)}
-                  required
-                  disabled={isCalculatingShipping || isSavingQuotation || savedQuotation !== null}
-                />
-              </div>
-              <div className="form-field">
-                <label htmlFor="expense-shipping-width">Largura (cm)</label>
-                <input
-                  id="expense-shipping-width"
-                  type="number"
-                  min="0.1"
-                  step="0.1"
-                  value={packageDetails.package_width_cm}
-                  onChange={(event) => updatePackageDetail('package_width_cm', event.target.value)}
-                  required
-                  disabled={isCalculatingShipping || isSavingQuotation || savedQuotation !== null}
-                />
-              </div>
-              <div className="form-field">
-                <label htmlFor="expense-shipping-height">Altura (cm)</label>
-                <input
-                  id="expense-shipping-height"
-                  type="number"
-                  min="0.1"
-                  step="0.1"
-                  value={packageDetails.package_height_cm}
-                  onChange={(event) => updatePackageDetail('package_height_cm', event.target.value)}
-                  required
-                  disabled={isCalculatingShipping || isSavingQuotation || savedQuotation !== null}
-                />
-              </div>
-              <div className="form-field">
-                <label htmlFor="expense-shipping-length">Comprimento (cm)</label>
-                <input
-                  id="expense-shipping-length"
-                  type="number"
-                  min="0.1"
-                  step="0.1"
-                  value={packageDetails.package_length_cm}
-                  onChange={(event) => updatePackageDetail('package_length_cm', event.target.value)}
-                  required
-                  disabled={isCalculatingShipping || isSavingQuotation || savedQuotation !== null}
-                />
-              </div>
+              {!usesMercadoLivre && (
+                <>
+                  <div className="form-field">
+                    <label htmlFor="expense-shipping-weight">Peso (kg)</label>
+                    <input
+                      id="expense-shipping-weight"
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      value={packageDetails.package_weight_kg}
+                      onChange={(event) =>
+                        updatePackageDetail('package_weight_kg', event.target.value)
+                      }
+                      required
+                      disabled={
+                        isCalculatingShipping || isSavingQuotation || savedQuotation !== null
+                      }
+                    />
+                  </div>
+                  <div className="form-field">
+                    <label htmlFor="expense-shipping-width">Largura (cm)</label>
+                    <input
+                      id="expense-shipping-width"
+                      type="number"
+                      min="0.1"
+                      step="0.1"
+                      value={packageDetails.package_width_cm}
+                      onChange={(event) =>
+                        updatePackageDetail('package_width_cm', event.target.value)
+                      }
+                      required
+                      disabled={
+                        isCalculatingShipping || isSavingQuotation || savedQuotation !== null
+                      }
+                    />
+                  </div>
+                  <div className="form-field">
+                    <label htmlFor="expense-shipping-height">Altura (cm)</label>
+                    <input
+                      id="expense-shipping-height"
+                      type="number"
+                      min="0.1"
+                      step="0.1"
+                      value={packageDetails.package_height_cm}
+                      onChange={(event) =>
+                        updatePackageDetail('package_height_cm', event.target.value)
+                      }
+                      required
+                      disabled={
+                        isCalculatingShipping || isSavingQuotation || savedQuotation !== null
+                      }
+                    />
+                  </div>
+                  <div className="form-field">
+                    <label htmlFor="expense-shipping-length">Comprimento (cm)</label>
+                    <input
+                      id="expense-shipping-length"
+                      type="number"
+                      min="0.1"
+                      step="0.1"
+                      value={packageDetails.package_length_cm}
+                      onChange={(event) =>
+                        updatePackageDetail('package_length_cm', event.target.value)
+                      }
+                      required
+                      disabled={
+                        isCalculatingShipping || isSavingQuotation || savedQuotation !== null
+                      }
+                    />
+                  </div>
+                </>
+              )}
             </div>
             <div className="quotation-shipping-actions">
               <button
@@ -420,15 +492,15 @@ export function ProjectExpensesTab({
             </p>
           )}
 
-          {selectedProductDraft && selectedShipping && (
+          {activeProductDraft && selectedShipping && (
             <div className="quotation-total">
               <span>
-                Total estimado: {formatCurrencyBRL(selectedProductDraft.price)} +{' '}
+                Total estimado: {formatCurrencyBRL(activeProductDraft.price)} +{' '}
                 {formatCurrencyBRL(selectedShipping.price)}
               </span>
               <strong>
                 {formatCurrencyBRL(
-                  roundCurrency(selectedProductDraft.price + selectedShipping.price)
+                  roundCurrency(activeProductDraft.price + selectedShipping.price)
                 )}
               </strong>
               <button

@@ -21,6 +21,10 @@ export function PartQuotationsTab({
   const [isSearching, setIsSearching] = useState(false)
   const [isDeletingId, setIsDeletingId] = useState<number | null>(null)
   const [searchError, setSearchError] = useState<string | null>(null)
+  const [productLink, setProductLink] = useState('')
+  const [linkedProduct, setLinkedProduct] = useState<ProductSearchResult | null>(null)
+  const [isLookingUpLink, setIsLookingUpLink] = useState(false)
+  const [linkError, setLinkError] = useState<string | null>(null)
 
   useEffect(() => {
     let isMounted = true
@@ -66,6 +70,21 @@ export function PartQuotationsTab({
       setProducts([])
     } finally {
       setIsSearching(false)
+    }
+  }
+
+  async function handleLookupLink(event: React.FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault()
+    setLinkError(null)
+    setLinkedProduct(null)
+    setIsLookingUpLink(true)
+
+    try {
+      setLinkedProduct(await window.api.quotations.lookupMercadoLivreProduct(productLink.trim()))
+    } catch (cause) {
+      setLinkError(getErrorMessage(cause, 'Não foi possível consultar este link.'))
+    } finally {
+      setIsLookingUpLink(false)
     }
   }
 
@@ -119,6 +138,61 @@ export function PartQuotationsTab({
             {isSearching ? 'Buscando...' : 'Buscar preços'}
           </button>
         </form>
+
+        <form className="quotation-link-form" onSubmit={handleLookupLink}>
+          <div className="form-field">
+            <label htmlFor="quotation-product-link">Ou cole o link do anúncio</label>
+            <input
+              id="quotation-product-link"
+              type="url"
+              inputMode="url"
+              value={productLink}
+              onChange={(event) => {
+                setProductLink(event.target.value)
+                setLinkedProduct(null)
+                setLinkError(null)
+              }}
+              placeholder="https://www.mercadolivre.com.br/..."
+              maxLength={2048}
+              aria-describedby="quotation-product-link-help"
+              required
+              disabled={isLookingUpLink}
+            />
+            <span id="quotation-product-link-help" className="quotation-link-help">
+              Consulta o preço atual e, em links de catálogo, carrega a oferta principal.
+            </span>
+          </div>
+          <button className="secondary-button" type="submit" disabled={isLookingUpLink}>
+            {isLookingUpLink ? 'Consultando link...' : 'Buscar link'}
+          </button>
+        </form>
+
+        {linkError && (
+          <p className="notice error-notice quotation-link-error" role="alert">
+            {linkError}
+          </p>
+        )}
+
+        {linkedProduct && (
+          <ol className="quotation-product-list" aria-label="Oferta encontrada pelo link">
+            <li className="quotation-product">
+              <div className="quotation-product-info">
+                <a href={linkedProduct.link} target="_blank" rel="noreferrer">
+                  {linkedProduct.title}
+                </a>
+                <span>{linkedProduct.store} · Preço consultado na API</span>
+              </div>
+              <strong>{formatCurrencyBRL(linkedProduct.price)}</strong>
+              <button
+                className="secondary-button"
+                type="button"
+                onClick={() => onProductSelected(linkedProduct)}
+              >
+                Usar em despesas
+              </button>
+            </li>
+          </ol>
+        )}
 
         {searchError && (
           <p className="notice error-notice" role="alert">

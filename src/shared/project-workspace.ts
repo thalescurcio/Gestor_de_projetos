@@ -41,6 +41,9 @@ export interface DailyActivity {
   collaborator_name: string | null
   activity_date: string
   description: string
+  hours_worked: number
+  hourly_rate_snapshot: number
+  total_payment: number
   created_at: string
   updated_at: string
 }
@@ -50,6 +53,7 @@ export interface DailyActivityInput {
   collaborator_id: number | null
   activity_date: string
   description: string
+  hours_worked: number
 }
 
 export interface UpdateDailyActivityInput extends DailyActivityInput {

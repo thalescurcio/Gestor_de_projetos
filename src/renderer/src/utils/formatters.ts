@@ -12,6 +12,10 @@ export function formatCurrencyBRL(value: number): string {
   return currencyFormatter.format(value)
 }
 
+export function formatHoursWorked(value: number): string {
+  return new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 }).format(value)
+}
+
 export function getTodayIsoDate(): string {
   const today = new Date()
   const month = String(today.getMonth() + 1).padStart(2, '0')
@@ -65,5 +69,7 @@ export function roundCurrency(value: number): number {
 }
 
 export function getErrorMessage(cause: unknown, fallback: string): string {
-  return cause instanceof Error ? cause.message : fallback
+  if (!(cause instanceof Error)) return fallback
+  const ipcError = cause.message.match(/^Error invoking remote method '[^']+': Error: ([\s\S]*)$/)
+  return ipcError?.[1] ?? cause.message
 }

@@ -9,6 +9,8 @@ import type { AppApi, CreateProjectInput, Project, UpdateProjectInput } from '..
 import type {
   CreateQuotationInput,
   DeleteQuotationInput,
+  MercadoLivreShippingQuote,
+  MercadoLivreShippingRequest,
   ProductSearchResult,
   Quotation,
   ShippingOption,
@@ -268,12 +270,28 @@ const api: AppApi = {
       }
       return products
     },
+    lookupMercadoLivreProduct: async (url: string): Promise<ProductSearchResult> => {
+      const product: unknown = await ipcRenderer.invoke('quotations:mercadolivre-product', url)
+      if (!isProductSearchResult(product)) {
+        throw new Error('A resposta do IPC quotations:mercadolivre-product é inválida.')
+      }
+      return product
+    },
     calculateShipping: async (input: ShippingRequest): Promise<ShippingOption[]> => {
       const options: unknown = await ipcRenderer.invoke('quotations:shipping', input)
       if (!isArrayOf(options, isShippingOption)) {
         throw new Error('A resposta do IPC quotations:shipping é inválida.')
       }
       return options
+    },
+    calculateMercadoLivreShipping: async (
+      input: MercadoLivreShippingRequest
+    ): Promise<MercadoLivreShippingQuote> => {
+      const quote: unknown = await ipcRenderer.invoke('quotations:mercadolivre-shipping', input)
+      if (!isMercadoLivreShippingQuote(quote)) {
+        throw new Error('A resposta do IPC quotations:mercadolivre-shipping é inválida.')
+      }
+      return quote
     }
   }
 }
@@ -324,6 +342,17 @@ function isShippingOption(value: unknown): value is ShippingOption {
     Number.isFinite(option.price) &&
     (option.delivery_days === null ||
       (typeof option.delivery_days === 'number' && Number.isFinite(option.delivery_days)))
+  )
+}
+
+function isMercadoLivreShippingQuote(value: unknown): value is MercadoLivreShippingQuote {
+  if (typeof value !== 'object' || value === null) return false
+  const quote = value as Record<string, unknown>
+  return (
+    typeof quote.product_title === 'string' &&
+    typeof quote.product_price === 'number' &&
+    Number.isFinite(quote.product_price) &&
+    isArrayOf(quote.options, isShippingOption)
   )
 }
 
@@ -392,6 +421,15 @@ function isDailyActivity(value: unknown): value is DailyActivity {
     (activity.collaborator_name === null || typeof activity.collaborator_name === 'string') &&
     typeof activity.activity_date === 'string' &&
     typeof activity.description === 'string' &&
+    typeof activity.hours_worked === 'number' &&
+    Number.isFinite(activity.hours_worked) &&
+    activity.hours_worked >= 0 &&
+    typeof activity.hourly_rate_snapshot === 'number' &&
+    Number.isFinite(activity.hourly_rate_snapshot) &&
+    activity.hourly_rate_snapshot >= 0 &&
+    typeof activity.total_payment === 'number' &&
+    Number.isFinite(activity.total_payment) &&
+    activity.total_payment >= 0 &&
     typeof activity.created_at === 'string' &&
     typeof activity.updated_at === 'string'
   )

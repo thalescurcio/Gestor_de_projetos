@@ -1,5 +1,11 @@
 import { useMemo, useState } from 'react'
-import { formatDateBR, getErrorMessage, getTodayIsoDate } from '../../utils/formatters'
+import {
+  formatCurrencyBRL,
+  formatDateBR,
+  formatHoursWorked,
+  getErrorMessage,
+  getTodayIsoDate
+} from '../../utils/formatters'
 import type {
   CollaboratorTask,
   CollaboratorTaskInput,
@@ -41,6 +47,7 @@ export function CollaboratorProjectArea({
 }: CollaboratorProjectAreaProps): React.JSX.Element {
   const [activityDate, setActivityDate] = useState(getTodayIsoDate)
   const [activityDescription, setActivityDescription] = useState('')
+  const [activityHoursWorked, setActivityHoursWorked] = useState('0')
   const [editingActivity, setEditingActivity] = useState<DailyActivity | null>(null)
   const [activityError, setActivityError] = useState<string | null>(null)
   const [isTaskFormOpen, setIsTaskFormOpen] = useState(false)
@@ -75,6 +82,7 @@ export function CollaboratorProjectArea({
   function resetActivityForm(): void {
     setActivityDate(getTodayIsoDate())
     setActivityDescription('')
+    setActivityHoursWorked('0')
     setEditingActivity(null)
     setActivityError(null)
   }
@@ -82,6 +90,7 @@ export function CollaboratorProjectArea({
   function openActivityForEdit(activity: DailyActivity): void {
     setActivityDate(activity.activity_date)
     setActivityDescription(activity.description)
+    setActivityHoursWorked(activity.hours_worked.toString())
     setEditingActivity(activity)
     setActivityError(null)
   }
@@ -95,7 +104,8 @@ export function CollaboratorProjectArea({
         project_id: projectId,
         collaborator_id: collaborator.id,
         activity_date: activityDate,
-        description: activityDescription.trim()
+        description: activityDescription.trim(),
+        hours_worked: Number(activityHoursWorked)
       }
       await onSaveActivity(editingActivity ? { ...input, id: editingActivity.id } : input)
       resetActivityForm()
@@ -186,16 +196,29 @@ export function CollaboratorProjectArea({
               />
             </div>
             <div className="form-field">
-              <label htmlFor="collaborator-activity-description">O que foi feito</label>
-              <textarea
-                id="collaborator-activity-description"
-                rows={3}
-                value={activityDescription}
-                onChange={(event) => setActivityDescription(event.target.value)}
+              <label htmlFor="collaborator-activity-hours-worked">Horas trabalhadas</label>
+              <input
+                id="collaborator-activity-hours-worked"
+                type="number"
+                min="0"
+                step="0.01"
+                value={activityHoursWorked}
+                onChange={(event) => setActivityHoursWorked(event.target.value)}
                 required
                 disabled={isSaving}
               />
             </div>
+          </div>
+          <div className="form-field">
+            <label htmlFor="collaborator-activity-description">O que foi feito</label>
+            <textarea
+              id="collaborator-activity-description"
+              rows={3}
+              value={activityDescription}
+              onChange={(event) => setActivityDescription(event.target.value)}
+              required
+              disabled={isSaving}
+            />
           </div>
           {activityError && (
             <p className="form-error" role="alert">
@@ -234,6 +257,10 @@ export function CollaboratorProjectArea({
                     {formatDateBR(activity.activity_date)}
                   </time>
                   <p>{activity.description}</p>
+                  <p>
+                    {formatHoursWorked(activity.hours_worked)}h -{' '}
+                    {formatCurrencyBRL(activity.total_payment)}
+                  </p>
                 </div>
                 <button
                   className="secondary-button"

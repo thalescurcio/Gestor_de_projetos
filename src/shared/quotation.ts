@@ -16,6 +16,17 @@ export interface ShippingRequest {
   package_weight_kg: number
 }
 
+export interface MercadoLivreShippingRequest {
+  url: string
+  delivery_cep: string
+}
+
+export interface MercadoLivreShippingQuote {
+  product_title: string
+  product_price: number
+  options: ShippingOption[]
+}
+
 export interface ShippingOption {
   service_id: number
   service_name: string
@@ -58,5 +69,9 @@ export interface QuotationsApi {
   create: (input: CreateQuotationInput) => Promise<Quotation>
   delete: (input: DeleteQuotationInput) => Promise<void>
   searchProducts: (query: string) => Promise<ProductSearchResult[]>
+  lookupMercadoLivreProduct: (url: string) => Promise<ProductSearchResult>
   calculateShipping: (input: ShippingRequest) => Promise<ShippingOption[]>
+  calculateMercadoLivreShipping: (
+    input: MercadoLivreShippingRequest
+  ) => Promise<MercadoLivreShippingQuote>
 }

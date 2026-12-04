@@ -1,7 +1,13 @@
 import { ipcMain } from 'electron'
 import type Database from 'better-sqlite3'
-import type { CreateQuotationInput, Quotation, ShippingRequest } from '../../shared/quotation'
+import type {
+  CreateQuotationInput,
+  MercadoLivreShippingRequest,
+  Quotation,
+  ShippingRequest
+} from '../../shared/quotation'
 import { assertProjectExists } from '../db/assertions'
+import { calculateMercadoLivreShipping, searchMercadoLivreProduct } from '../services/mercadolivre'
 import { calculateShippingRates } from '../services/melhor-envio'
 import { searchProducts } from '../services/serpapi'
 import { asRecord, parseHttpUrl, requireId, roundCurrency } from '../utils/validation'
@@ -73,9 +79,18 @@ export function registerQuotationsHandlers(database: Database.Database): void {
     return searchProducts(value.trim())
   })
 
+  ipcMain.handle('quotations:mercadolivre-product', (_event, value: unknown) => {
+    return searchMercadoLivreProduct(requireHttpUrl(value))
+  })
+
   ipcMain.handle('quotations:shipping', (_event, value: unknown) => {
     const input = validateShippingRequest(value)
     return calculateShippingRates(input)
+  })
+
+  ipcMain.handle('quotations:mercadolivre-shipping', (_event, value: unknown) => {
+    const input = validateMercadoLivreShippingRequest(value)
+    return calculateMercadoLivreShipping(input)
   })
 }
 
@@ -118,6 +133,16 @@ function validateShippingRequest(value: unknown): ShippingRequest {
     package_height_cm: requirePositiveNumber(input.package_height_cm, 'altura'),
     package_length_cm: requirePositiveNumber(input.package_length_cm, 'comprimento'),
     package_weight_kg: requirePositiveNumber(input.package_weight_kg, 'peso')
+  }
+}
+
+function validateMercadoLivreShippingRequest(value: unknown): MercadoLivreShippingRequest {
+  const input = asRecord(value)
+  if (!input) throw new Error('Os dados para cálculo do frete são inválidos.')
+
+  return {
+    url: requireHttpUrl(input.url),
+    delivery_cep: requireCep(input.delivery_cep)
   }
 }
 

@@ -4,12 +4,13 @@ import { useProjectWorkspace } from '../hooks/useProjectWorkspace'
 import { formatProjectStatus } from '../utils/formatters'
 import { DailyLogTab } from './project-workspace/DailyLogTab'
 import { MeetingReportsTab } from './project-workspace/MeetingReportsTab'
+import { ProjectDashboardTab } from './project-workspace/ProjectDashboardTab'
 import { ProjectExpensesTab } from './project-workspace/ProjectExpensesTab'
 import { PartQuotationsTab } from './project-workspace/PartQuotationsTab'
 import { ProjectTeamTab } from './project-workspace/ProjectTeamTab'
 import type { ProductSearchResult } from '../../../shared/quotation'
 
-type WorkspaceTab = 'team' | 'meetings' | 'daily-log' | 'expenses' | 'quotations'
+type WorkspaceTab = 'dashboard' | 'team' | 'meetings' | 'daily-log' | 'expenses' | 'quotations'
 
 interface ProjectWorkspaceProps {
   project: Project
@@ -17,6 +18,7 @@ interface ProjectWorkspaceProps {
 }
 
 const tabs: { id: WorkspaceTab; label: string }[] = [
+  { id: 'dashboard', label: 'Resumo' },
   { id: 'team', label: 'Equipe' },
   { id: 'meetings', label: 'Reuniões' },
   { id: 'daily-log', label: 'Diário' },
@@ -25,7 +27,7 @@ const tabs: { id: WorkspaceTab; label: string }[] = [
 ]
 
 export function ProjectWorkspace({ project, onBack }: ProjectWorkspaceProps): React.JSX.Element {
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>('team')
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>('dashboard')
   const [selectedProductDraft, setSelectedProductDraft] = useState<ProductSearchResult | null>(null)
   const workspace = useProjectWorkspace(project.id)
 
@@ -74,6 +76,13 @@ export function ProjectWorkspace({ project, onBack }: ProjectWorkspaceProps): Re
         </section>
       ) : (
         <>
+          {activeTab === 'dashboard' && (
+            <ProjectDashboardTab
+              expenses={workspace.expenses}
+              activities={workspace.activities}
+              team={workspace.team}
+            />
+          )}
           {activeTab === 'team' && (
             <ProjectTeamTab
               projectId={project.id}

@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react'
 import {
   formatDateBR,
+  formatCurrencyBRL,
   formatFileSize,
+  formatHoursWorked,
   getErrorMessage,
   getTodayIsoDate
 } from '../../utils/formatters'
@@ -40,6 +42,7 @@ export function DailyLogTab({
   const [editingActivity, setEditingActivity] = useState<DailyActivity | null>(null)
   const [activityDate, setActivityDate] = useState(getTodayIsoDate)
   const [activityDescription, setActivityDescription] = useState('')
+  const [activityHoursWorked, setActivityHoursWorked] = useState('0')
   const [activityCollaboratorId, setActivityCollaboratorId] = useState<number | null>(null)
   const [filterCollaboratorId, setFilterCollaboratorId] = useState('')
   const [documentCollaboratorId, setDocumentCollaboratorId] = useState('')
@@ -60,6 +63,7 @@ export function DailyLogTab({
     setEditingActivity(null)
     setActivityDate(getTodayIsoDate())
     setActivityDescription('')
+    setActivityHoursWorked('0')
     setActivityCollaboratorId(null)
     setError(null)
   }
@@ -68,6 +72,7 @@ export function DailyLogTab({
     setEditingActivity(activity)
     setActivityDate(activity.activity_date)
     setActivityDescription(activity.description)
+    setActivityHoursWorked(activity.hours_worked.toString())
     setActivityCollaboratorId(activity.collaborator_id)
     setError(null)
   }
@@ -81,7 +86,8 @@ export function DailyLogTab({
         project_id: projectId,
         collaborator_id: activityCollaboratorId,
         activity_date: activityDate,
-        description: activityDescription.trim()
+        description: activityDescription.trim(),
+        hours_worked: Number(activityHoursWorked)
       }
       await onSave(editingActivity ? { ...input, id: editingActivity.id } : input)
       resetForm()
@@ -134,7 +140,7 @@ export function DailyLogTab({
 
         <form className="workspace-form" onSubmit={handleSubmit}>
           <h4>{editingActivity ? 'Editar registro' : 'Registrar atividade'}</h4>
-          <div className="workspace-form-grid">
+          <div className="workspace-form-grid workspace-form-grid-three">
             <div className="form-field">
               <label htmlFor="activity-date">Data</label>
               <input
@@ -170,6 +176,19 @@ export function DailyLogTab({
                   </option>
                 ))}
               </select>
+            </div>
+            <div className="form-field">
+              <label htmlFor="activity-hours-worked">Horas trabalhadas</label>
+              <input
+                id="activity-hours-worked"
+                type="number"
+                min="0"
+                step="0.01"
+                value={activityHoursWorked}
+                onChange={(event) => setActivityHoursWorked(event.target.value)}
+                required
+                disabled={isSaving}
+              />
             </div>
           </div>
           <div className="form-field">
@@ -234,6 +253,7 @@ export function DailyLogTab({
                 <tr>
                   <th scope="col">Data</th>
                   <th scope="col">Colaborador</th>
+                  <th scope="col">Horas / pagamento</th>
                   <th scope="col">O que foi feito</th>
                   <th scope="col">Ações</th>
                 </tr>
@@ -247,6 +267,10 @@ export function DailyLogTab({
                       </time>
                     </td>
                     <td>{activity.collaborator_name ?? 'Projeto'}</td>
+                    <td>
+                      {formatHoursWorked(activity.hours_worked)}h -{' '}
+                      {formatCurrencyBRL(activity.total_payment)}
+                    </td>
                     <td className="activity-description">{activity.description}</td>
                     <td>
                       <button
