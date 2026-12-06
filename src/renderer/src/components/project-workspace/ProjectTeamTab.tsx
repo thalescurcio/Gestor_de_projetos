@@ -11,6 +11,8 @@ import type {
   CollaboratorTask,
   CollaboratorTaskInput,
   DailyActivity,
+  DailyActivityImportInput,
+  DailyActivityImportResult,
   DailyActivityInput,
   ProjectCollaborator,
   UpdateCollaboratorTaskInput,
@@ -27,6 +29,7 @@ interface ProjectTeamTabProps {
   onAssign: (collaboratorId: number) => Promise<void>
   onCreateCollaborator: (input: CreateCollaboratorInput) => Promise<void>
   onCreateActivity: (input: DailyActivityInput) => Promise<void>
+  onImportActivities: (input: DailyActivityImportInput) => Promise<DailyActivityImportResult>
   onUpdateActivity: (input: UpdateDailyActivityInput) => Promise<void>
   onCreateTask: (input: CollaboratorTaskInput) => Promise<void>
   onUpdateTask: (input: UpdateCollaboratorTaskInput) => Promise<void>
@@ -43,6 +46,7 @@ export function ProjectTeamTab({
   onAssign,
   onCreateCollaborator,
   onCreateActivity,
+  onImportActivities,
   onUpdateActivity,
   onCreateTask,
   onUpdateTask,
@@ -94,6 +98,7 @@ export function ProjectTeamTab({
         onSaveActivity={(input) =>
           'id' in input ? onUpdateActivity(input) : onCreateActivity(input)
         }
+        onImportActivities={onImportActivities}
         onSaveTask={(input) => ('id' in input ? onUpdateTask(input) : onCreateTask(input))}
         onBack={() => setSelectedCollaborator(null)}
       />

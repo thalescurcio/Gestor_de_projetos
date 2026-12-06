@@ -21,8 +21,11 @@ import type {
 import type {
   CollaboratorTask,
   CollaboratorTaskInput,
+  DeleteProjectDocumentInput,
   DeleteProjectEventInput,
   DailyActivity,
+  DailyActivityImportInput,
+  DailyActivityImportResult,
   DailyActivityInput,
   CreateProjectCollaboratorInput,
   MeetingReport,
@@ -195,6 +198,13 @@ const api: AppApi = {
           throw new Error('A resposta do IPC daily-activities:update é inválida.')
         }
         return activity
+      },
+      import: async (input: DailyActivityImportInput): Promise<DailyActivityImportResult> => {
+        const result: unknown = await ipcRenderer.invoke('daily-activities:import', input)
+        if (!isDailyActivityImportResult(result)) {
+          throw new Error('A resposta do IPC daily-activities:import é inválida.')
+        }
+        return result
       }
     },
     documents: {
@@ -205,6 +215,16 @@ const api: AppApi = {
         }
         return documents
       },
+      listByExpense: async (projectId: number, expenseId: number): Promise<ProjectDocument[]> => {
+        const documents: unknown = await ipcRenderer.invoke('project-documents:list-by-expense', {
+          project_id: projectId,
+          expense_id: expenseId
+        })
+        if (!isArrayOf(documents, isProjectDocument)) {
+          throw new Error('A resposta do IPC project-documents:list-by-expense é inválida.')
+        }
+        return documents
+      },
       upload: async (input: UploadProjectDocumentInput): Promise<ProjectDocument | null> => {
         const document: unknown = await ipcRenderer.invoke('project-documents:upload', input)
         if (document === null) return null
@@ -212,6 +232,9 @@ const api: AppApi = {
           throw new Error('A resposta do IPC project-documents:upload é inválida.')
         }
         return document
+      },
+      delete: async (input: DeleteProjectDocumentInput): Promise<void> => {
+        await ipcRenderer.invoke('project-documents:delete', input)
       },
       open: async (documentId: number): Promise<void> => {
         await ipcRenderer.invoke('project-documents:open', documentId)
@@ -519,6 +542,17 @@ function isDailyActivity(value: unknown): value is DailyActivity {
   )
 }
 
+function isDailyActivityImportResult(value: unknown): value is DailyActivityImportResult {
+  if (typeof value !== 'object' || value === null) return false
+  const result = value as Record<string, unknown>
+  return (
+    isArrayOf(result.created, isDailyActivity) &&
+    typeof result.skipped_duplicates === 'number' &&
+    Number.isSafeInteger(result.skipped_duplicates) &&
+    result.skipped_duplicates >= 0
+  )
+}
+
 function isProjectDocument(value: unknown): value is ProjectDocument {
   if (typeof value !== 'object' || value === null) return false
   const document = value as Record<string, unknown>
@@ -528,6 +562,7 @@ function isProjectDocument(value: unknown): value is ProjectDocument {
     (document.collaborator_id === null || isPositiveId(document.collaborator_id)) &&
     (document.collaborator_name === null || typeof document.collaborator_name === 'string') &&
     (document.daily_activity_id === null || isPositiveId(document.daily_activity_id)) &&
+    (document.expense_id === null || isPositiveId(document.expense_id)) &&
     typeof document.original_name === 'string' &&
     typeof document.mime_type === 'string' &&
     typeof document.file_size === 'number' &&

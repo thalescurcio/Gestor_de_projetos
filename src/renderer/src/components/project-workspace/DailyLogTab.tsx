@@ -104,7 +104,8 @@ export function DailyLogTab({
       const input: UploadProjectDocumentInput = {
         project_id: projectId,
         collaborator_id: documentCollaboratorId === '' ? null : Number(documentCollaboratorId),
-        daily_activity_id: documentActivityId === '' ? null : Number(documentActivityId)
+        daily_activity_id: documentActivityId === '' ? null : Number(documentActivityId),
+        expense_id: null
       }
       await onUploadDocument(input)
     } catch (cause) {

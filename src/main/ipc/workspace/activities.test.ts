@@ -1,0 +1,108 @@
+import Database from 'better-sqlite3'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const ipcHandlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>())
+
+vi.mock('electron', () => ({
+  ipcMain: {
+    handle: (channel: string, handler: (...args: unknown[]) => unknown): void => {
+      ipcHandlers.set(channel, handler)
+    }
+  }
+}))
+
+import { registerDailyActivityHandlers } from './activities'
+
+describe('daily activities import IPC', () => {
+  let database: Database.Database
+
+  beforeEach(() => {
+    ipcHandlers.clear()
+    database = new Database(':memory:')
+    database.exec(`
+      CREATE TABLE projects (id INTEGER PRIMARY KEY);
+      CREATE TABLE collaborators (
+        id INTEGER PRIMARY KEY,
+        name TEXT NOT NULL,
+        default_hourly_rate REAL NOT NULL
+      );
+      CREATE TABLE project_collaborators (
+        project_id INTEGER NOT NULL,
+        collaborator_id INTEGER NOT NULL,
+        PRIMARY KEY (project_id, collaborator_id)
+      );
+      CREATE TABLE daily_activities (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        project_id INTEGER NOT NULL,
+        collaborator_id INTEGER,
+        activity_date TEXT NOT NULL,
+        description TEXT NOT NULL,
+        hours_worked REAL NOT NULL,
+        hourly_rate_snapshot REAL NOT NULL,
+        total_payment REAL NOT NULL,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      INSERT INTO projects (id) VALUES (1);
+      INSERT INTO collaborators (id, name, default_hourly_rate) VALUES (2, 'Danilo Pires', 40);
+      INSERT INTO project_collaborators (project_id, collaborator_id) VALUES (1, 2);
+    `)
+    registerDailyActivityHandlers(database)
+  })
+
+  afterEach(() => {
+    database.close()
+  })
+
+  it('imports records transactionally and skips exact duplicates on later imports', () => {
+    const input = {
+      project_id: 1,
+      collaborator_id: 2,
+      activities: [
+        {
+          activity_date: '2025-10-17',
+          description: 'Ajustes no laudo',
+          hours_worked: 2
+        },
+        {
+          activity_date: '2025-10-18',
+          description: 'Integração MQTT',
+          hours_worked: 3
+        }
+      ]
+    }
+
+    const importHandler = ipcHandlers.get('daily-activities:import')
+    if (!importHandler) throw new Error('O handler de importação não foi registrado.')
+
+    const firstImport = importHandler({}, input)
+    expect(firstImport).toMatchObject({
+      skipped_duplicates: 0,
+      created: [{ total_payment: 80 }, { total_payment: 120 }]
+    })
+
+    const repeatedImport = importHandler({}, input)
+    expect(repeatedImport).toEqual({ created: [], skipped_duplicates: 2 })
+    expect(database.prepare('SELECT COUNT(*) AS count FROM daily_activities').get()).toEqual({
+      count: 2
+    })
+  })
+
+  it('rejects invalid rows before creating any records', () => {
+    const input = {
+      project_id: 1,
+      collaborator_id: 2,
+      activities: [
+        { activity_date: '2025-10-17', description: 'Válida', hours_worked: 2 },
+        { activity_date: '2025-02-30', description: 'Data inválida', hours_worked: 1 }
+      ]
+    }
+    const importHandler = ipcHandlers.get('daily-activities:import')
+    if (!importHandler) throw new Error('O handler de importação não foi registrado.')
+
+    expect(() => importHandler({}, input)).toThrow('linha 3 são inválidos')
+    expect(database.prepare('SELECT COUNT(*) AS count FROM daily_activities').get()).toEqual({
+      count: 0
+    })
+  })
+})

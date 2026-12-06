@@ -60,12 +60,30 @@ export interface UpdateDailyActivityInput extends DailyActivityInput {
   id: number
 }
 
+export interface DailyActivityImportRow {
+  activity_date: string
+  description: string
+  hours_worked: number
+}
+
+export interface DailyActivityImportInput {
+  project_id: number
+  collaborator_id: number
+  activities: DailyActivityImportRow[]
+}
+
+export interface DailyActivityImportResult {
+  created: DailyActivity[]
+  skipped_duplicates: number
+}
+
 export interface ProjectDocument {
   id: number
   project_id: number
   collaborator_id: number | null
   collaborator_name: string | null
   daily_activity_id: number | null
+  expense_id: number | null
   original_name: string
   mime_type: string
   file_size: number
@@ -76,6 +94,12 @@ export interface UploadProjectDocumentInput {
   project_id: number
   collaborator_id: number | null
   daily_activity_id: number | null
+  expense_id: number | null
+}
+
+export interface DeleteProjectDocumentInput {
+  id: number
+  project_id: number
 }
 
 export interface ProjectExpense {
@@ -175,10 +199,13 @@ export interface ProjectWorkspaceApi {
     list: (projectId: number) => Promise<DailyActivity[]>
     create: (input: DailyActivityInput) => Promise<DailyActivity>
     update: (input: UpdateDailyActivityInput) => Promise<DailyActivity>
+    import: (input: DailyActivityImportInput) => Promise<DailyActivityImportResult>
   }
   documents: {
     list: (projectId: number) => Promise<ProjectDocument[]>
+    listByExpense: (projectId: number, expenseId: number) => Promise<ProjectDocument[]>
     upload: (input: UploadProjectDocumentInput) => Promise<ProjectDocument | null>
+    delete: (input: DeleteProjectDocumentInput) => Promise<void>
     open: (documentId: number) => Promise<void>
   }
   expenses: {

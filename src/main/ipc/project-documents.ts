@@ -4,7 +4,7 @@ import { copyFile, mkdir, stat, unlink } from 'node:fs/promises'
 import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { ProjectDocument, UploadProjectDocumentInput } from '../../shared/project-workspace'
-import { assertCollaboratorAssigned, assertProjectExists } from '../db/assertions'
+import { assertProjectExists } from '../db/assertions'
 import { asRecord, getErrorMessage, isPositiveId } from '../utils/validation'
 
 interface ProjectDocumentRow extends ProjectDocument {
@@ -25,7 +25,8 @@ export function registerProjectDocumentHandlers(database: Database.Database): vo
     return database
       .prepare<[number], ProjectDocumentListRow>(
         `SELECT d.id, d.project_id, d.collaborator_id, c.name AS collaborator_name,
-                d.daily_activity_id, d.original_name, d.mime_type, d.file_size, d.uploaded_at
+                d.daily_activity_id, d.expense_id, d.original_name, d.mime_type,
+                d.file_size, d.uploaded_at
          FROM project_documents d
          LEFT JOIN collaborators c ON c.id = d.collaborator_id
          WHERE d.project_id = ?
@@ -35,30 +36,117 @@ export function registerProjectDocumentHandlers(database: Database.Database): vo
   })
 
   ipcMain.handle(
+    'project-documents:list-by-expense',
+    (_event, value: unknown): ProjectDocument[] => {
+      const input = asRecord(value)
+      if (!input || !isPositiveId(input.project_id) || !isPositiveId(input.expense_id)) {
+        throw new Error('Os identificadores são inválidos.')
+      }
+
+      assertProjectExists(database, input.project_id as number)
+      return database
+        .prepare<[number, number], ProjectDocumentListRow>(
+          `SELECT d.id, d.project_id, d.collaborator_id, c.name AS collaborator_name,
+                  d.daily_activity_id, d.expense_id, d.original_name, d.mime_type,
+                  d.file_size, d.uploaded_at
+           FROM project_documents d
+           LEFT JOIN collaborators c ON c.id = d.collaborator_id
+           WHERE d.expense_id = ? AND d.project_id = ?
+           ORDER BY d.uploaded_at ASC, d.id ASC`
+        )
+        .all(input.expense_id as number, input.project_id as number)
+    }
+  )
+
+  ipcMain.handle(
     'project-documents:upload',
     async (_event, value: unknown): Promise<ProjectDocument | null> => {
       if (!isUploadProjectDocumentInput(value)) {
         throw new Error('Os dados do documento são inválidos.')
       }
 
-      const relatedCollaboratorId = validateDocumentRelations(database, value)
+      assertProjectExists(database, value.project_id)
+
+      // Validate expense_id belongs to this project
+      if (value.expense_id !== null) {
+        const expense = database
+          .prepare<[number, number], { id: number }>(
+            'SELECT id FROM project_expenses WHERE id = ? AND project_id = ?'
+          )
+          .get(value.expense_id, value.project_id)
+        if (!expense) throw new Error('A despesa não foi encontrada neste projeto.')
+      }
+
+      const allowedExtensions = [
+        '.pdf',
+        '.doc',
+        '.docx',
+        '.xls',
+        '.xlsx',
+        '.odt',
+        '.ods',
+        '.png',
+        '.jpg',
+        '.jpeg',
+        '.webp',
+        '.gif',
+        '.txt',
+        '.csv',
+        '.zip'
+      ]
+
       const result = await dialog.showOpenDialog({
-        properties: ['openFile'],
-        title: 'Selecionar documento do projeto'
+        properties: ['openFile', 'multiSelections'],
+        title: 'Selecionar comprovantes ou documentos',
+        filters: [
+          {
+            name: 'Documentos e Imagens',
+            extensions: [
+              'pdf',
+              'doc',
+              'docx',
+              'xls',
+              'xlsx',
+              'odt',
+              'ods',
+              'png',
+              'jpg',
+              'jpeg',
+              'webp',
+              'gif',
+              'txt',
+              'csv',
+              'zip'
+            ]
+          }
+        ]
       })
 
       if (result.canceled || result.filePaths.length === 0) return null
 
+      // Upload only the first selected file (single upload per call)
       const sourcePath = result.filePaths[0]
+      const fileExtension = extname(basename(sourcePath)).toLowerCase()
+
+      if (!allowedExtensions.includes(fileExtension)) {
+        throw new Error(
+          `Tipo de arquivo não permitido (${fileExtension}). Use PDF, Word, Excel, imagens ou texto.`
+        )
+      }
+
       const sourceStats = await stat(sourcePath)
       if (!sourceStats.isFile()) {
         throw new Error('O item selecionado não é um arquivo.')
       }
 
+      // 50 MB limit
+      if (sourceStats.size > 50 * 1024 * 1024) {
+        throw new Error('O arquivo excede o limite de 50 MB.')
+      }
+
       const userDataPath = app.getPath('userData')
       const projectDirectory = join(userDataPath, 'project-documents', String(value.project_id))
       const originalName = basename(sourcePath)
-      const fileExtension = extname(originalName).toLowerCase()
       const storagePath = join(
         'project-documents',
         String(value.project_id),
@@ -71,16 +159,19 @@ export function registerProjectDocumentHandlers(database: Database.Database): vo
 
       try {
         const insertResult = database
-          .prepare<[number, number | null, number | null, string, string, string, number]>(
+          .prepare<
+            [number, number | null, number | null, number | null, string, string, string, number]
+          >(
             `INSERT INTO project_documents
-               (project_id, collaborator_id, daily_activity_id, original_name,
-                storage_path, mime_type, file_size)
-             VALUES (?, ?, ?, ?, ?, ?, ?)`
+               (project_id, collaborator_id, daily_activity_id, expense_id,
+                original_name, storage_path, mime_type, file_size)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
           )
           .run(
             value.project_id,
-            relatedCollaboratorId,
+            value.collaborator_id,
             value.daily_activity_id,
+            value.expense_id,
             originalName,
             storagePath,
             getMimeType(fileExtension),
@@ -102,6 +193,48 @@ export function registerProjectDocumentHandlers(database: Database.Database): vo
     }
   )
 
+  ipcMain.handle('project-documents:delete', async (_event, value: unknown): Promise<void> => {
+    const input = asRecord(value)
+    if (!input || !isPositiveId(input.id) || !isPositiveId(input.project_id)) {
+      throw new Error('Os dados do documento são inválidos.')
+    }
+
+    const document = database
+      .prepare<[number, number], ProjectDocumentRow>(
+        `SELECT id, project_id, collaborator_id, collaborator_name,
+                  daily_activity_id, expense_id, original_name, storage_path,
+                  mime_type, file_size, uploaded_at
+           FROM project_documents WHERE id = ? AND project_id = ?`
+      )
+      .get(input.id as number, input.project_id as number)
+
+    if (!document) throw new Error('O documento não foi encontrado neste projeto.')
+
+    const userDataPath = app.getPath('userData')
+    const filePath = resolve(userDataPath, document.storage_path)
+    const storageRoot = resolve(userDataPath, 'project-documents')
+    const pathFromRoot = relative(storageRoot, filePath)
+
+    if (
+      pathFromRoot === '' ||
+      isAbsolute(pathFromRoot) ||
+      pathFromRoot.startsWith(`..${sep}`) ||
+      pathFromRoot === '..'
+    ) {
+      throw new Error('O caminho do documento não é válido.')
+    }
+
+    database
+      .prepare<[number, number]>('DELETE FROM project_documents WHERE id = ? AND project_id = ?')
+      .run(input.id as number, input.project_id as number)
+
+    try {
+      await unlink(filePath)
+    } catch {
+      // File already gone — record was deleted, so proceed silently
+    }
+  })
+
   ipcMain.handle('project-documents:open', async (_event, documentId: unknown): Promise<void> => {
     if (!isPositiveId(documentId)) {
       throw new Error('O identificador do documento é inválido.')
@@ -109,8 +242,9 @@ export function registerProjectDocumentHandlers(database: Database.Database): vo
 
     const document = database
       .prepare<[number], ProjectDocumentRow>(
-        `SELECT id, project_id, collaborator_id, daily_activity_id,
-                original_name, storage_path, mime_type, file_size, uploaded_at
+        `SELECT id, project_id, collaborator_id, NULL AS collaborator_name,
+                daily_activity_id, expense_id, original_name, storage_path,
+                mime_type, file_size, uploaded_at
          FROM project_documents WHERE id = ?`
       )
       .get(documentId)
@@ -144,55 +278,17 @@ function isUploadProjectDocumentInput(value: unknown): value is UploadProjectDoc
   return (
     isPositiveId(input.project_id) &&
     (input.collaborator_id === null || isPositiveId(input.collaborator_id)) &&
-    (input.daily_activity_id === null || isPositiveId(input.daily_activity_id))
+    (input.daily_activity_id === null || isPositiveId(input.daily_activity_id)) &&
+    (input.expense_id === null || isPositiveId(input.expense_id))
   )
-}
-
-function validateDocumentRelations(
-  database: Database.Database,
-  input: UploadProjectDocumentInput
-): number | null {
-  assertProjectExists(database, input.project_id)
-  assertCollaboratorAssigned(
-    database,
-    input.project_id,
-    input.collaborator_id,
-    'Associe o colaborador ao projeto antes de enviar documentos.'
-  )
-
-  if (input.daily_activity_id === null) return input.collaborator_id
-
-  const activity = database
-    .prepare<[number, number], { collaborator_id: number | null }>(
-      `SELECT collaborator_id FROM daily_activities
-       WHERE id = ? AND project_id = ?`
-    )
-    .get(input.daily_activity_id, input.project_id)
-  if (!activity) throw new Error('O registro diário não pertence a este projeto.')
-  if (
-    activity.collaborator_id !== null &&
-    input.collaborator_id !== null &&
-    activity.collaborator_id !== input.collaborator_id
-  ) {
-    throw new Error('O colaborador selecionado não corresponde ao registro diário.')
-  }
-
-  const collaboratorId = input.collaborator_id ?? activity.collaborator_id
-  assertCollaboratorAssigned(
-    database,
-    input.project_id,
-    collaboratorId,
-    'O colaborador do registro não está associado ao projeto.'
-  )
-
-  return collaboratorId
 }
 
 function getProjectDocument(database: Database.Database, documentId: number): ProjectDocument {
   const document = database
     .prepare<[number], ProjectDocument>(
       `SELECT d.id, d.project_id, d.collaborator_id, c.name AS collaborator_name,
-              d.daily_activity_id, d.original_name, d.mime_type, d.file_size, d.uploaded_at
+              d.daily_activity_id, d.expense_id, d.original_name, d.mime_type,
+              d.file_size, d.uploaded_at
        FROM project_documents d
        LEFT JOIN collaborators c ON c.id = d.collaborator_id
        WHERE d.id = ?`
@@ -209,10 +305,16 @@ function getMimeType(extension: string): string {
     '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     '.xls': 'application/vnd.ms-excel',
     '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    '.odt': 'application/vnd.oasis.opendocument.text',
+    '.ods': 'application/vnd.oasis.opendocument.spreadsheet',
     '.png': 'image/png',
     '.jpg': 'image/jpeg',
     '.jpeg': 'image/jpeg',
-    '.txt': 'text/plain'
+    '.webp': 'image/webp',
+    '.gif': 'image/gif',
+    '.txt': 'text/plain',
+    '.csv': 'text/csv',
+    '.zip': 'application/zip'
   }
   return types[extension] ?? 'application/octet-stream'
 }

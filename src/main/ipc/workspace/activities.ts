@@ -2,6 +2,9 @@ import { ipcMain } from 'electron'
 import type Database from 'better-sqlite3'
 import type {
   DailyActivity,
+  DailyActivityImportInput,
+  DailyActivityImportResult,
+  DailyActivityImportRow,
   DailyActivityInput,
   UpdateDailyActivityInput
 } from '../../../shared/project-workspace'
@@ -44,6 +47,65 @@ export function registerDailyActivityHandlers(database: Database.Database): void
       )
 
     return getDailyActivity(database, input.project_id, Number(result.lastInsertRowid))
+  })
+
+  ipcMain.handle('daily-activities:import', (_event, value: unknown): DailyActivityImportResult => {
+    const input = validateDailyActivityImportInput(value)
+    assertProjectExists(database, input.project_id)
+    assertCollaboratorAssigned(database, input.project_id, input.collaborator_id)
+
+    const hourlyRateSnapshot = getHourlyRateSnapshot(database, input.collaborator_id)
+    const findDuplicate = database.prepare<
+      [number, number, string, string, number],
+      { id: number }
+    >(
+      `SELECT id FROM daily_activities
+         WHERE project_id = ? AND collaborator_id = ? AND activity_date = ?
+           AND description = ? AND hours_worked = ?
+         LIMIT 1`
+    )
+    const insert = database.prepare<[number, number, string, string, number, number, number]>(
+      `INSERT INTO daily_activities (
+           project_id, collaborator_id, activity_date, description,
+           hours_worked, hourly_rate_snapshot, total_payment
+         ) VALUES (?, ?, ?, ?, ?, ?, ?)`
+    )
+
+    return database
+      .transaction((activities: DailyActivityImportRow[]): DailyActivityImportResult => {
+        const created: DailyActivity[] = []
+        let skippedDuplicates = 0
+
+        for (const activity of activities) {
+          const description = activity.description.trim()
+          const duplicate = findDuplicate.get(
+            input.project_id,
+            input.collaborator_id,
+            activity.activity_date,
+            description,
+            activity.hours_worked
+          )
+          if (duplicate) {
+            skippedDuplicates += 1
+            continue
+          }
+
+          const totalPayment = calculateTotalPayment(activity.hours_worked, hourlyRateSnapshot)
+          const result = insert.run(
+            input.project_id,
+            input.collaborator_id,
+            activity.activity_date,
+            description,
+            activity.hours_worked,
+            hourlyRateSnapshot,
+            totalPayment
+          )
+          created.push(getDailyActivity(database, input.project_id, Number(result.lastInsertRowid)))
+        }
+
+        return { created, skipped_duplicates: skippedDuplicates }
+      })
+      .immediate(input.activities)
   })
 
   ipcMain.handle('daily-activities:update', (_event, value: unknown): DailyActivity => {
@@ -110,6 +172,58 @@ function isDailyActivityInput(value: unknown): value is DailyActivityInput {
 function isUpdateDailyActivityInput(value: unknown): value is UpdateDailyActivityInput {
   const record = asRecord(value)
   return record !== null && isPositiveId(record.id) && isDailyActivityInput(value)
+}
+
+function validateDailyActivityImportInput(value: unknown): DailyActivityImportInput {
+  const record = asRecord(value)
+  if (
+    record === null ||
+    !isPositiveId(record.project_id) ||
+    !isPositiveId(record.collaborator_id) ||
+    !Array.isArray(record.activities)
+  ) {
+    throw new Error('Os dados da importação de atividades são inválidos.')
+  }
+
+  const rawActivities: unknown[] = record.activities
+  if (rawActivities.length === 0 || rawActivities.length > 500) {
+    throw new Error('A importação deve conter entre 1 e 500 atividades.')
+  }
+
+  const activities = rawActivities.map((rawActivity, index) => {
+    const activity = asRecord(rawActivity)
+    const activityDate = activity?.activity_date
+    const description = activity?.description
+    const hoursWorked = activity?.hours_worked
+
+    if (
+      activity === null ||
+      !isDateString(activityDate) ||
+      typeof description !== 'string' ||
+      typeof hoursWorked !== 'number' ||
+      !Number.isFinite(hoursWorked) ||
+      hoursWorked < 0
+    ) {
+      throw new Error(`Os dados da atividade na linha ${index + 2} são inválidos.`)
+    }
+
+    const normalizedDescription = description.trim()
+    if (!normalizedDescription) {
+      throw new Error(`Descreva a atividade na linha ${index + 2}.`)
+    }
+
+    return {
+      activity_date: activityDate,
+      description: normalizedDescription,
+      hours_worked: hoursWorked
+    }
+  })
+
+  return {
+    project_id: record.project_id,
+    collaborator_id: record.collaborator_id,
+    activities
+  }
 }
 
 function validateDailyActivityInput(input: DailyActivityInput): DailyActivityInput {

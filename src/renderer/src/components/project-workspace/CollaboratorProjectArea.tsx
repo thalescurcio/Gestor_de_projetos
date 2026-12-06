@@ -1,20 +1,26 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import {
   formatCurrencyBRL,
   formatDateBR,
   formatHoursWorked,
   getErrorMessage,
-  getTodayIsoDate
+  getTodayIsoDate,
+  roundCurrency
 } from '../../utils/formatters'
+import { parseDailyActivityFile } from '../../utils/daily-activity-import'
 import type {
   CollaboratorTask,
   CollaboratorTaskInput,
   DailyActivity,
+  DailyActivityImportInput,
+  DailyActivityImportResult,
+  DailyActivityImportRow,
   DailyActivityInput,
   UpdateCollaboratorTaskInput,
   UpdateDailyActivityInput
 } from '../../../../shared/project-workspace'
 import type { ProjectCollaborator } from '../../../../shared/project-workspace'
+import type { DailyActivityImportSource } from '../../utils/daily-activity-import'
 
 interface CollaboratorProjectAreaProps {
   projectId: number
@@ -23,16 +29,28 @@ interface CollaboratorProjectAreaProps {
   tasks: CollaboratorTask[]
   isSaving: boolean
   onSaveActivity: (input: DailyActivityInput | UpdateDailyActivityInput) => Promise<void>
+  onImportActivities: (input: DailyActivityImportInput) => Promise<DailyActivityImportResult>
   onSaveTask: (input: CollaboratorTaskInput | UpdateCollaboratorTaskInput) => Promise<void>
   onBack: () => void
 }
 
 type TaskStatus = CollaboratorTask['status']
+const maximumActivityImportFileSize = 25 * 1024 * 1024
 
 const taskStatusLabels: Record<TaskStatus, string> = {
   pending: 'Pendente',
   in_progress: 'Em andamento',
   completed: 'Concluída'
+}
+
+function namesMatch(first: string, second: string): boolean {
+  const normalize = (value: string): string =>
+    value
+      .trim()
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+  return normalize(first) === normalize(second)
 }
 
 export function CollaboratorProjectArea({
@@ -42,6 +60,7 @@ export function CollaboratorProjectArea({
   tasks,
   isSaving,
   onSaveActivity,
+  onImportActivities,
   onSaveTask,
   onBack
 }: CollaboratorProjectAreaProps): React.JSX.Element {
@@ -50,6 +69,20 @@ export function CollaboratorProjectArea({
   const [activityHoursWorked, setActivityHoursWorked] = useState('0')
   const [editingActivity, setEditingActivity] = useState<DailyActivity | null>(null)
   const [activityError, setActivityError] = useState<string | null>(null)
+  const [activityImportPreview, setActivityImportPreview] = useState<
+    DailyActivityImportRow[] | null
+  >(null)
+  const [activityImportFileName, setActivityImportFileName] = useState('')
+  const [activityImportSource, setActivityImportSource] =
+    useState<DailyActivityImportSource | null>(null)
+  const [detectedCollaboratorName, setDetectedCollaboratorName] = useState<string | null>(null)
+  const [confirmedPdfCollaborator, setConfirmedPdfCollaborator] = useState(false)
+  const [activityImportError, setActivityImportError] = useState<string | null>(null)
+  const [activityImportSummary, setActivityImportSummary] = useState<string | null>(null)
+  const [activityImportProgress, setActivityImportProgress] = useState('')
+  const [isReadingActivityFile, setIsReadingActivityFile] = useState(false)
+  const [isImportingActivities, setIsImportingActivities] = useState(false)
+  const activityImportInput = useRef<HTMLInputElement>(null)
   const [isTaskFormOpen, setIsTaskFormOpen] = useState(false)
   const [taskTitle, setTaskTitle] = useState('')
   const [taskDescription, setTaskDescription] = useState('')
@@ -78,6 +111,18 @@ export function CollaboratorProjectArea({
         ),
     [collaborator.id, tasks]
   )
+
+  const activityImportTotals = useMemo(() => {
+    if (!activityImportPreview) return null
+    return activityImportPreview.reduce(
+      (totals, activity) => ({
+        hours: totals.hours + activity.hours_worked,
+        payment:
+          totals.payment + roundCurrency(activity.hours_worked * collaborator.default_hourly_rate)
+      }),
+      { hours: 0, payment: 0 }
+    )
+  }, [activityImportPreview, collaborator.default_hourly_rate])
 
   function resetActivityForm(): void {
     setActivityDate(getTodayIsoDate())
@@ -112,6 +157,107 @@ export function CollaboratorProjectArea({
     } catch (cause) {
       setActivityError(getErrorMessage(cause, 'Não foi possível registrar a atividade.'))
     }
+  }
+
+  async function handleActivityImportFileChange(
+    event: React.ChangeEvent<HTMLInputElement>
+  ): Promise<void> {
+    const input = event.currentTarget
+    const file = input.files?.[0]
+    input.value = ''
+    setActivityImportError(null)
+    setActivityImportSummary(null)
+    setActivityImportPreview(null)
+    setActivityImportFileName('')
+    setActivityImportSource(null)
+    setDetectedCollaboratorName(null)
+    setConfirmedPdfCollaborator(false)
+
+    if (!file) return
+    if (file.size > maximumActivityImportFileSize) {
+      setActivityImportError('O arquivo deve ter no máximo 25 MB.')
+      return
+    }
+
+    setIsReadingActivityFile(true)
+    setActivityImportProgress('Preparando a leitura do arquivo.')
+    try {
+      const parsedFile = await parseDailyActivityFile(file, setActivityImportProgress)
+      setActivityImportFileName(file.name)
+      setActivityImportSource(parsedFile.source)
+      setDetectedCollaboratorName(parsedFile.detectedCollaboratorName)
+      setActivityImportPreview(parsedFile.activities)
+    } catch (cause) {
+      setActivityImportError(getErrorMessage(cause, 'Não foi possível ler o arquivo selecionado.'))
+    } finally {
+      setIsReadingActivityFile(false)
+      setActivityImportProgress('')
+    }
+  }
+
+  async function handleActivityImport(): Promise<void> {
+    if (!activityImportPreview) return
+    if (activityImportSource?.startsWith('PDF') && !confirmedPdfCollaborator) {
+      setActivityImportError(
+        'Confirme que as atividades do PDF pertencem ao colaborador selecionado.'
+      )
+      return
+    }
+    setActivityImportError(null)
+    setIsImportingActivities(true)
+
+    try {
+      const result = await onImportActivities({
+        project_id: projectId,
+        collaborator_id: collaborator.id,
+        activities: activityImportPreview
+      })
+      const createdLabel =
+        result.created.length === 1 ? 'atividade importada' : 'atividades importadas'
+      const skippedLabel =
+        result.skipped_duplicates === 1 ? 'duplicata ignorada' : 'duplicatas ignoradas'
+      setActivityImportSummary(
+        `${result.created.length} ${createdLabel}${
+          result.skipped_duplicates > 0 ? `; ${result.skipped_duplicates} ${skippedLabel}` : ''
+        }.`
+      )
+      setActivityImportPreview(null)
+      setActivityImportFileName('')
+      setActivityImportSource(null)
+      setDetectedCollaboratorName(null)
+      setConfirmedPdfCollaborator(false)
+    } catch (cause) {
+      setActivityImportError(getErrorMessage(cause, 'Não foi possível importar as atividades.'))
+    } finally {
+      setIsImportingActivities(false)
+    }
+  }
+
+  function cancelActivityImport(): void {
+    setActivityImportPreview(null)
+    setActivityImportFileName('')
+    setActivityImportSource(null)
+    setDetectedCollaboratorName(null)
+    setConfirmedPdfCollaborator(false)
+    setActivityImportError(null)
+    setActivityImportSummary(null)
+  }
+
+  function updateActivityImportRow(index: number, updates: Partial<DailyActivityImportRow>): void {
+    setActivityImportError(null)
+    setActivityImportPreview(
+      (current) =>
+        current?.map((activity, activityIndex) =>
+          activityIndex === index ? { ...activity, ...updates } : activity
+        ) ?? null
+    )
+  }
+
+  function removeActivityImportRow(index: number): void {
+    setActivityImportError(null)
+    setActivityImportPreview(
+      (current) => current?.filter((_, activityIndex) => activityIndex !== index) ?? null
+    )
   }
 
   function resetTaskForm(): void {
@@ -177,9 +323,171 @@ export function CollaboratorProjectArea({
       </header>
 
       <section className="projects-panel" aria-labelledby="collaborator-activity-heading">
-        <div className="panel-heading">
+        <div className="panel-heading workspace-panel-heading">
           <h4 id="collaborator-activity-heading">O que já fez</h4>
+          {!editingActivity && (
+            <button
+              className="secondary-button"
+              type="button"
+              disabled={isSaving || isReadingActivityFile || isImportingActivities}
+              onClick={() => activityImportInput.current?.click()}
+            >
+              Importar arquivo
+            </button>
+          )}
         </div>
+
+        <input
+          ref={activityImportInput}
+          className="visually-hidden"
+          type="file"
+          accept=".csv,.xlsx,.pdf,text/csv,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          aria-label="Selecionar arquivo CSV, Excel ou PDF de atividades"
+          onChange={handleActivityImportFileChange}
+        />
+        <p className="activity-import-help">
+          Aceita CSV, Excel (.xlsx, primeira aba) e PDF com texto ou digitalizado. Organize as
+          colunas em data, horas trabalhadas e descrição; a leitura de PDFs digitalizados usa OCR
+          local em português.
+        </p>
+        {isReadingActivityFile && (
+          <p className="notice activity-import-progress" role="status" aria-live="polite">
+            {activityImportProgress || 'Lendo arquivo...'}
+          </p>
+        )}
+        {activityImportError && (
+          <p className="notice error-notice" role="alert">
+            {activityImportError}
+          </p>
+        )}
+        {activityImportSummary && (
+          <p className="notice activity-import-success" role="status">
+            {activityImportSummary}
+          </p>
+        )}
+        {activityImportPreview && activityImportTotals && (
+          <div className="activity-import-preview">
+            <div className="activity-import-summary">
+              <div>
+                <strong>
+                  Prévia: {activityImportFileName} · {activityImportSource}
+                </strong>
+                <p>
+                  {activityImportPreview.length} atividades ·{' '}
+                  {formatHoursWorked(activityImportTotals.hours)}h · valor/hora de{' '}
+                  {formatCurrencyBRL(collaborator.default_hourly_rate)} · estimativa se todas forem
+                  importadas: {formatCurrencyBRL(activityImportTotals.payment)}
+                </p>
+              </div>
+              <div className="workspace-form-actions">
+                <button
+                  className="secondary-button"
+                  type="button"
+                  disabled={isSaving || isReadingActivityFile || isImportingActivities}
+                  onClick={cancelActivityImport}
+                >
+                  Cancelar
+                </button>
+                <button
+                  className="primary-button"
+                  type="button"
+                  disabled={
+                    isSaving ||
+                    isReadingActivityFile ||
+                    isImportingActivities ||
+                    activityImportPreview.length === 0 ||
+                    (activityImportSource?.startsWith('PDF') && !confirmedPdfCollaborator)
+                  }
+                  onClick={handleActivityImport}
+                >
+                  {isImportingActivities ? 'Importando...' : 'Importar atividades'}
+                </button>
+              </div>
+            </div>
+            {activityImportSource?.startsWith('PDF') && (
+              <label className="activity-import-confirmation">
+                <input
+                  type="checkbox"
+                  checked={confirmedPdfCollaborator}
+                  onChange={(event) => setConfirmedPdfCollaborator(event.target.checked)}
+                  disabled={isSaving || isImportingActivities}
+                />
+                <span>
+                  {detectedCollaboratorName &&
+                  !namesMatch(detectedCollaboratorName, collaborator.name)
+                    ? `O PDF identifica ${detectedCollaboratorName}, mas a área aberta é de ${collaborator.name}. Confirmo que devo vincular essas atividades a ${collaborator.name}.`
+                    : `Confirmo que as atividades deste PDF pertencem a ${collaborator.name}.`}
+                </span>
+              </label>
+            )}
+            <div className="table-wrapper activity-import-table-wrapper">
+              <table className="workspace-table activity-import-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Data</th>
+                    <th scope="col">Horas</th>
+                    <th scope="col">Atividade</th>
+                    <th scope="col">Ação</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {activityImportPreview.map((activity, index) => (
+                    <tr key={`${activity.activity_date}-${index}`}>
+                      <td>
+                        <input
+                          type="date"
+                          aria-label={`Data da atividade ${index + 1}`}
+                          value={activity.activity_date}
+                          disabled={isSaving || isImportingActivities}
+                          onChange={(event) =>
+                            updateActivityImportRow(index, { activity_date: event.target.value })
+                          }
+                        />
+                      </td>
+                      <td>
+                        <input
+                          type="number"
+                          aria-label={`Horas da atividade ${index + 1}`}
+                          min="0"
+                          step="0.01"
+                          value={activity.hours_worked}
+                          disabled={isSaving || isImportingActivities}
+                          onChange={(event) =>
+                            updateActivityImportRow(index, {
+                              hours_worked: Number(event.target.value)
+                            })
+                          }
+                        />
+                      </td>
+                      <td className="activity-description">
+                        <textarea
+                          aria-label={`Descrição da atividade ${index + 1}`}
+                          rows={2}
+                          value={activity.description}
+                          disabled={isSaving || isImportingActivities}
+                          onChange={(event) =>
+                            updateActivityImportRow(index, { description: event.target.value })
+                          }
+                        />
+                      </td>
+                      <td>
+                        <button
+                          className="secondary-button activity-import-remove"
+                          type="button"
+                          aria-label={`Remover atividade ${index + 1} da importação`}
+                          disabled={isSaving || isImportingActivities}
+                          onClick={() => removeActivityImportRow(index)}
+                        >
+                          Remover
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
 
         <form className="workspace-form" onSubmit={handleActivitySubmit}>
           <h5>{editingActivity ? 'Editar atividade' : 'Registrar atividade realizada'}</h5>

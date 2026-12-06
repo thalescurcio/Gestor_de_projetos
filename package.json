@@ -24,11 +24,15 @@
   "dependencies": {
     "@electron-toolkit/preload": "^3.0.2",
     "@electron-toolkit/utils": "^4.0.0",
+    "@tesseract.js-data/por": "^1.0.0",
     "axios": "^1.22.0",
     "better-sqlite3": "^13.2.0",
     "dotenv": "^18.0.10",
+    "pdfjs-dist": "^6.5.438",
     "pdfkit": "^0.21.0",
-    "recharts": "^3.11.3"
+    "read-excel-file": "^9.3.24",
+    "recharts": "^3.11.3",
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "@electron-toolkit/eslint-config-prettier": "^3.0.1",

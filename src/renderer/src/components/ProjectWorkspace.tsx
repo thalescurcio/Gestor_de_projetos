@@ -104,6 +104,7 @@ export function ProjectWorkspace({
               onAssign={workspace.assignCollaborator}
               onCreateCollaborator={workspace.createCollaborator}
               onCreateActivity={workspace.createActivity}
+              onImportActivities={workspace.importActivities}
               onUpdateActivity={workspace.updateActivity}
               onCreateTask={workspace.createTask}
               onUpdateTask={workspace.updateTask}
@@ -156,6 +157,8 @@ export function ProjectWorkspace({
               }
               selectedProductDraft={selectedProductDraft}
               onProductDraftDismiss={() => setSelectedProductDraft(null)}
+              onUploadDocument={workspace.uploadDocument}
+              onDeleteDocument={workspace.deleteDocument}
               onSave={(input) =>
                 'id' in input ? workspace.updateExpense(input) : workspace.createExpense(input)
               }

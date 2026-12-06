@@ -4,7 +4,10 @@ import type {
   CollaboratorTask,
   CollaboratorTaskInput,
   DailyActivity,
+  DailyActivityImportInput,
+  DailyActivityImportResult,
   DailyActivityInput,
+  DeleteProjectDocumentInput,
   DeleteProjectEventInput,
   MeetingReport,
   MeetingReportInput,
@@ -40,8 +43,10 @@ interface UseProjectWorkspaceResult {
   createMeeting: (input: MeetingReportInput) => Promise<void>
   updateMeeting: (input: UpdateMeetingReportInput) => Promise<void>
   createActivity: (input: DailyActivityInput) => Promise<void>
+  importActivities: (input: DailyActivityImportInput) => Promise<DailyActivityImportResult>
   updateActivity: (input: UpdateDailyActivityInput) => Promise<void>
   uploadDocument: (input: UploadProjectDocumentInput) => Promise<void>
+  deleteDocument: (input: DeleteProjectDocumentInput) => Promise<void>
   openDocument: (documentId: number) => Promise<void>
   createExpense: (input: ProjectExpenseInput) => Promise<void>
   updateExpense: (input: UpdateProjectExpenseInput) => Promise<void>
@@ -233,6 +238,21 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
     }
   }
 
+  async function importActivities(
+    input: DailyActivityImportInput
+  ): Promise<DailyActivityImportResult> {
+    setIsSaving(true)
+    try {
+      const result = await window.api.projectWorkspace.activities.import(input)
+      setActivities((current) =>
+        sortByDateDescending([...current, ...result.created], 'activity_date')
+      )
+      return result
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
   async function updateActivity(input: UpdateDailyActivityInput): Promise<void> {
     setIsSaving(true)
     try {
@@ -258,6 +278,11 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
     } finally {
       setIsUploading(false)
     }
+  }
+
+  async function deleteDocument(input: DeleteProjectDocumentInput): Promise<void> {
+    await window.api.projectWorkspace.documents.delete(input)
+    setDocuments((current) => current.filter((doc) => doc.id !== input.id))
   }
 
   async function openDocument(documentId: number): Promise<void> {
@@ -350,8 +375,10 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
     createMeeting,
     updateMeeting,
     createActivity,
+    importActivities,
     updateActivity,
     uploadDocument,
+    deleteDocument,
     openDocument,
     createExpense,
     updateExpense,

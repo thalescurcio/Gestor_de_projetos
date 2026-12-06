@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import {
   formatCep,
   formatCurrencyBRL,
   formatDateBR,
+  formatFileSize,
   getErrorMessage,
   getTodayIsoDate,
   roundCurrency
@@ -14,9 +15,12 @@ import type {
   ShippingRequest
 } from '../../../../shared/quotation'
 import type {
+  DeleteProjectDocumentInput,
+  ProjectDocument,
   ProjectExpense,
   ProjectExpenseInput,
-  UpdateProjectExpenseInput
+  UpdateProjectExpenseInput,
+  UploadProjectDocumentInput
 } from '../../../../shared/project-workspace'
 
 interface ProjectExpensesTabProps {
@@ -25,6 +29,8 @@ interface ProjectExpensesTabProps {
   isSaving: boolean
   selectedProductDraft: ProductSearchResult | null
   onProductDraftDismiss: () => void
+  onUploadDocument: (input: UploadProjectDocumentInput) => Promise<void>
+  onDeleteDocument: (input: DeleteProjectDocumentInput) => Promise<void>
   onSave: (input: ProjectExpenseInput | UpdateProjectExpenseInput) => Promise<void>
 }
 
@@ -76,6 +82,8 @@ export function ProjectExpensesTab({
   isSaving,
   selectedProductDraft,
   onProductDraftDismiss,
+  onUploadDocument,
+  onDeleteDocument,
   onSave
 }: ProjectExpensesTabProps): React.JSX.Element {
   const [isFormOpen, setIsFormOpen] = useState(selectedProductDraft !== null)
@@ -101,6 +109,11 @@ export function ProjectExpensesTab({
   const [shippingError, setShippingError] = useState<string | null>(null)
   const [quotationError, setQuotationError] = useState<string | null>(null)
   const [savedQuotation, setSavedQuotation] = useState<Quotation | null>(null)
+  const [expandedExpenseId, setExpandedExpenseId] = useState<number | null>(null)
+  const [expenseDocuments, setExpenseDocuments] = useState<ProjectDocument[]>([])
+  const [isLoadingDocuments, setIsLoadingDocuments] = useState(false)
+  const [isUploadingDocument, setIsUploadingDocument] = useState(false)
+  const [documentsError, setDocumentsError] = useState<string | null>(null)
   const activeProductDraft = selectedProductDraft
     ? { ...selectedProductDraft, title: productTitle, price: productPrice }
     : null
@@ -145,6 +158,74 @@ export function ProjectExpensesTab({
     setThirdPartyName(expense.third_party_name ?? '')
     setError(null)
     setIsFormOpen(true)
+  }
+
+  async function loadExpenseDocuments(expenseId: number): Promise<void> {
+    const documents = await window.api.projectWorkspace.documents.listByExpense(
+      projectId,
+      expenseId
+    )
+    setExpenseDocuments(documents)
+  }
+
+  async function toggleExpenseDocuments(expense: ProjectExpense): Promise<void> {
+    setDocumentsError(null)
+    if (expandedExpenseId === expense.id) {
+      setExpandedExpenseId(null)
+      setExpenseDocuments([])
+      return
+    }
+
+    setExpandedExpenseId(expense.id)
+    setExpenseDocuments([])
+    setIsLoadingDocuments(true)
+    try {
+      await loadExpenseDocuments(expense.id)
+    } catch (cause) {
+      setDocumentsError(
+        getErrorMessage(cause, 'Não foi possível carregar os comprovantes desta despesa.')
+      )
+    } finally {
+      setIsLoadingDocuments(false)
+    }
+  }
+
+  async function handleUploadExpenseDocument(expenseId: number): Promise<void> {
+    setDocumentsError(null)
+    setIsUploadingDocument(true)
+    try {
+      await onUploadDocument({
+        project_id: projectId,
+        collaborator_id: null,
+        daily_activity_id: null,
+        expense_id: expenseId
+      })
+      await loadExpenseDocuments(expenseId)
+    } catch (cause) {
+      setDocumentsError(getErrorMessage(cause, 'Não foi possível enviar o comprovante.'))
+    } finally {
+      setIsUploadingDocument(false)
+    }
+  }
+
+  async function handleDeleteExpenseDocument(document: ProjectDocument): Promise<void> {
+    if (!window.confirm(`Remover o arquivo "${document.original_name}"?`)) return
+    setDocumentsError(null)
+    try {
+      await onDeleteDocument({ id: document.id, project_id: projectId })
+      setExpenseDocuments((current) => current.filter((item) => item.id !== document.id))
+    } catch (cause) {
+      setDocumentsError(getErrorMessage(cause, 'Não foi possível remover o comprovante.'))
+    }
+  }
+
+  async function handleOpenExpenseDocument(documentId: number): Promise<void> {
+    setDocumentsError(null)
+    try {
+      await window.api.projectWorkspace.documents.open(documentId)
+    } catch (cause) {
+      setDocumentsError(getErrorMessage(cause, 'Não foi possível abrir o comprovante.'))
+    }
   }
 
   function updatePackageDetail(field: keyof typeof initialPackage, value: string): void {
@@ -667,37 +748,114 @@ export function ProjectExpensesTab({
                 <th scope="col">Descrição</th>
                 <th scope="col">Função ou justificativa</th>
                 <th scope="col">Valor</th>
+                <th scope="col">Comprovantes</th>
                 <th scope="col">Ações</th>
               </tr>
             </thead>
             <tbody>
               {expenses.map((expense) => (
-                <tr key={expense.id}>
-                  <td>
-                    <time dateTime={expense.expense_date}>
-                      {formatDateBR(expense.expense_date)}
-                    </time>
-                  </td>
-                  <td>
-                    {expense.expense_type === 'supply' ? 'Insumo' : 'Terceiro'}
-                    {expense.third_party_name && (
-                      <span className="collaborator-email">{expense.third_party_name}</span>
-                    )}
-                  </td>
-                  <td>{expense.description}</td>
-                  <td>{expense.justification}</td>
-                  <td>{formatCurrencyBRL(expense.amount)}</td>
-                  <td>
-                    <button
-                      className="secondary-button"
-                      type="button"
-                      onClick={() => openEditForm(expense)}
-                      disabled={isQuotationDraft}
-                    >
-                      Editar
-                    </button>
-                  </td>
-                </tr>
+                <Fragment key={expense.id}>
+                  <tr>
+                    <td>
+                      <time dateTime={expense.expense_date}>
+                        {formatDateBR(expense.expense_date)}
+                      </time>
+                    </td>
+                    <td>
+                      {expense.expense_type === 'supply' ? 'Insumo' : 'Terceiro'}
+                      {expense.third_party_name && (
+                        <span className="collaborator-email">{expense.third_party_name}</span>
+                      )}
+                    </td>
+                    <td>{expense.description}</td>
+                    <td>{expense.justification}</td>
+                    <td>{formatCurrencyBRL(expense.amount)}</td>
+                    <td>
+                      <button
+                        className="secondary-button"
+                        type="button"
+                        onClick={() => void toggleExpenseDocuments(expense)}
+                        aria-expanded={expandedExpenseId === expense.id}
+                      >
+                        {expandedExpenseId === expense.id ? 'Ocultar' : 'Ver comprovantes'}
+                      </button>
+                    </td>
+                    <td>
+                      <button
+                        className="secondary-button"
+                        type="button"
+                        onClick={() => openEditForm(expense)}
+                        disabled={isQuotationDraft}
+                      >
+                        Editar
+                      </button>
+                    </td>
+                  </tr>
+                  {expandedExpenseId === expense.id && (
+                    <tr>
+                      <td colSpan={7}>
+                        <div className="expense-documents">
+                          <div className="expense-documents-header">
+                            <p className="notice">
+                              Comprovantes vinculados a esta despesa. Formatos aceitos: PDF,
+                              imagens, planilhas e documentos do Word/Excel.
+                            </p>
+                            <button
+                              className="primary-button"
+                              type="button"
+                              onClick={() => void handleUploadExpenseDocument(expense.id)}
+                              disabled={isUploadingDocument}
+                            >
+                              {isUploadingDocument ? 'Enviando...' : 'Anexar comprovante'}
+                            </button>
+                          </div>
+                          {documentsError && (
+                            <p className="notice error-notice" role="alert">
+                              {documentsError}
+                            </p>
+                          )}
+                          {isLoadingDocuments ? (
+                            <p className="notice">Carregando comprovantes...</p>
+                          ) : expenseDocuments.length === 0 ? (
+                            <p className="notice empty-notice">
+                              Nenhum comprovante anexado a esta despesa.
+                            </p>
+                          ) : (
+                            <ul className="document-list">
+                              {expenseDocuments.map((document) => (
+                                <li key={document.id}>
+                                  <div>
+                                    <strong>{document.original_name}</strong>
+                                    <span>
+                                      {formatDateBR(document.uploaded_at.slice(0, 10))} ·{' '}
+                                      {formatFileSize(document.file_size)}
+                                    </span>
+                                  </div>
+                                  <div className="document-actions">
+                                    <button
+                                      className="secondary-button"
+                                      type="button"
+                                      onClick={() => void handleOpenExpenseDocument(document.id)}
+                                    >
+                                      Abrir
+                                    </button>
+                                    <button
+                                      className="secondary-button"
+                                      type="button"
+                                      onClick={() => void handleDeleteExpenseDocument(document)}
+                                    >
+                                      Remover
+                                    </button>
+                                  </div>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
               ))}
             </tbody>
           </table>
