@@ -6,6 +6,7 @@ import type {
   UpdateCollaboratorInput
 } from '../shared/collaborator'
 import type { AppApi, CreateProjectInput, Project, UpdateProjectInput } from '../shared/project'
+import type { GlobalSearchResults } from '../shared/global-search'
 import type { GenerateProjectReportInput } from '../shared/project-report'
 import type {
   CreateQuotationInput,
@@ -42,6 +43,20 @@ import type {
 
 // Custom APIs for renderer
 const api: AppApi = {
+  backupDatabase: async (): Promise<boolean> => {
+    const result: unknown = await ipcRenderer.invoke('app:backup-database')
+    if (typeof result !== 'boolean') {
+      throw new Error('A resposta do IPC app:backup-database tem um formato inválido.')
+    }
+    return result
+  },
+  globalSearch: async (term: string): Promise<GlobalSearchResults> => {
+    const results: unknown = await ipcRenderer.invoke('app:global-search', term)
+    if (!isGlobalSearchResults(results)) {
+      throw new Error('A resposta do IPC app:global-search tem um formato inválido.')
+    }
+    return results
+  },
   projects: {
     list: async (): Promise<Project[]> => {
       const projects: unknown = await ipcRenderer.invoke('projects:list')
@@ -402,6 +417,24 @@ function isProject(value: unknown): value is Project {
     typeof project.created_at === 'string' &&
     typeof project.updated_at === 'string'
   )
+}
+
+function isGlobalSearchResults(value: unknown): value is GlobalSearchResults {
+  if (typeof value !== 'object' || value === null) return false
+  const results = value as Record<string, unknown>
+  return (
+    Array.isArray(results.projects) &&
+    results.projects.every(isProject) &&
+    isArrayOf(results.documents, isGlobalSearchMatch) &&
+    isArrayOf(results.expenses, isGlobalSearchMatch) &&
+    isArrayOf(results.bureaucraticSteps, isGlobalSearchMatch)
+  )
+}
+
+function isGlobalSearchMatch(value: unknown): value is GlobalSearchResults['documents'][number] {
+  if (typeof value !== 'object' || value === null) return false
+  const match = value as Record<string, unknown>
+  return isPositiveId(match.id) && typeof match.title === 'string' && isProject(match.project)
 }
 
 function isCollaborator(value: unknown): value is Collaborator {

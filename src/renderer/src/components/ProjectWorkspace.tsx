@@ -11,15 +11,17 @@ import { PartQuotationsTab } from './project-workspace/PartQuotationsTab'
 import { ProjectTeamTab } from './project-workspace/ProjectTeamTab'
 import type { ProductSearchResult } from '../../../shared/quotation'
 
-type WorkspaceTab =
+export type ProjectWorkspaceTab =
   'dashboard' | 'team' | 'meetings' | 'agenda' | 'daily-log' | 'expenses' | 'quotations'
 
 interface ProjectWorkspaceProps {
   project: Project
+  activeTab: ProjectWorkspaceTab
+  onTabChange: (tab: ProjectWorkspaceTab) => void
   onBack: () => void
 }
 
-const tabs: { id: WorkspaceTab; label: string }[] = [
+const tabs: { id: ProjectWorkspaceTab; label: string }[] = [
   { id: 'dashboard', label: 'Resumo' },
   { id: 'team', label: 'Equipe' },
   { id: 'meetings', label: 'Reuniões' },
@@ -29,14 +31,18 @@ const tabs: { id: WorkspaceTab; label: string }[] = [
   { id: 'quotations', label: 'Cotações de Peças' }
 ]
 
-export function ProjectWorkspace({ project, onBack }: ProjectWorkspaceProps): React.JSX.Element {
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>('dashboard')
+export function ProjectWorkspace({
+  project,
+  activeTab,
+  onTabChange,
+  onBack
+}: ProjectWorkspaceProps): React.JSX.Element {
   const [selectedProductDraft, setSelectedProductDraft] = useState<ProductSearchResult | null>(null)
   const workspace = useProjectWorkspace(project.id)
 
   function openProductInExpenses(product: ProductSearchResult): void {
     setSelectedProductDraft(product)
-    setActiveTab('expenses')
+    onTabChange('expenses')
   }
 
   return (
@@ -58,7 +64,7 @@ export function ProjectWorkspace({ project, onBack }: ProjectWorkspaceProps): Re
             key={tab.id}
             type="button"
             aria-pressed={activeTab === tab.id}
-            onClick={() => setActiveTab(tab.id)}
+            onClick={() => onTabChange(tab.id)}
           >
             {tab.label}
           </button>

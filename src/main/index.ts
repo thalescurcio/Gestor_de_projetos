@@ -4,7 +4,9 @@ import dotenv from 'dotenv'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { initializeDatabase } from './db/database'
+import { registerBackupHandlers } from './ipc/backup'
 import { registerCollaboratorsHandlers } from './ipc/collaborators'
+import { registerGlobalSearchHandlers } from './ipc/global-search'
 import { registerProjectDocumentHandlers } from './ipc/project-documents'
 import { registerProjectWorkspaceHandlers } from './ipc/project-workspace'
 import { registerProjectsHandlers } from './ipc/projects'
@@ -77,6 +79,8 @@ app.whenReady().then(() => {
   })
 
   const database = initializeDatabase()
+  registerBackupHandlers(database)
+  registerGlobalSearchHandlers(database)
   registerProjectsHandlers(database)
   registerCollaboratorsHandlers(database)
   registerProjectWorkspaceHandlers(database)

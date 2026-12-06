@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { CollaboratorsPage } from './components/CollaboratorsPage'
-import { ProjectWorkspace } from './components/ProjectWorkspace'
+import { ProjectWorkspace, type ProjectWorkspaceTab } from './components/ProjectWorkspace'
 import { ProjectFormDialog } from './components/ProjectFormDialog'
+import { GlobalSearch } from './components/GlobalSearch'
 import { useProjects } from './hooks/useProjects'
 import { formatProjectStatus, formatTimestampBR } from './utils/formatters'
 import type { Project } from '../../shared/project'
@@ -11,21 +12,53 @@ type AppSection = 'projects' | 'collaborators'
 function App(): React.JSX.Element {
   const { projects, isLoading, isSaving, error, createProject, updateProject } = useProjects()
   const [activeSection, setActiveSection] = useState<AppSection>('projects')
+  const [isBackingUp, setIsBackingUp] = useState(false)
+  const [backupMessage, setBackupMessage] = useState<{
+    type: 'success' | 'error'
+    text: string
+  } | null>(null)
   const [projectToEdit, setProjectToEdit] = useState<Project | null>(null)
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [selectedProject, setSelectedProject] = useState<Project | null>(null)
+  const [activeWorkspaceTab, setActiveWorkspaceTab] = useState<ProjectWorkspaceTab>('dashboard')
 
   function closeForm(): void {
     setIsFormOpen(false)
     setProjectToEdit(null)
   }
 
+  async function handleBackup(): Promise<void> {
+    setIsBackingUp(true)
+    setBackupMessage(null)
+
+    try {
+      const saved = await window.api.backupDatabase()
+      if (saved) {
+        setBackupMessage({ type: 'success', text: 'Backup salvo com sucesso!' })
+      }
+    } catch (backupError) {
+      const message =
+        backupError instanceof Error ? backupError.message : 'Ocorreu um erro inesperado.'
+      setBackupMessage({ type: 'error', text: `Não foi possível salvar o backup: ${message}` })
+    } finally {
+      setIsBackingUp(false)
+    }
+  }
+
+  function openProjectWorkspace(project: Project, tab: ProjectWorkspaceTab): void {
+    setSelectedProject(project)
+    setActiveWorkspaceTab(tab)
+  }
+
   return (
     <main className="projects-page">
+      <GlobalSearch onNavigate={openProjectWorkspace} />
       {selectedProject ? (
         <ProjectWorkspace
           key={selectedProject.id}
           project={selectedProject}
+          activeTab={activeWorkspaceTab}
+          onTabChange={setActiveWorkspaceTab}
           onBack={() => setSelectedProject(null)}
         />
       ) : (
@@ -40,11 +73,21 @@ function App(): React.JSX.Element {
                   : 'Gerencie os colaboradores disponíveis para os projetos.'}
               </p>
             </div>
-            {activeSection === 'projects' && (
-              <div className="page-header-actions">
+            <div className="page-header-actions">
+              <button
+                className="secondary-button"
+                type="button"
+                disabled={isBackingUp}
+                onClick={() => void handleBackup()}
+              >
+                {isBackingUp ? 'Salvando...' : 'Fazer Backup'}
+              </button>
+              {activeSection === 'projects' && (
                 <span className="project-count" aria-label={`${projects.length} projetos`}>
                   {projects.length}
                 </span>
+              )}
+              {activeSection === 'projects' && (
                 <button
                   className="primary-button new-project-button"
                   type="button"
@@ -55,9 +98,18 @@ function App(): React.JSX.Element {
                 >
                   Novo Projeto
                 </button>
-              </div>
-            )}
+              )}
+            </div>
           </header>
+
+          {backupMessage && (
+            <p
+              className={`notice${backupMessage.type === 'error' ? ' error-notice' : ''}`}
+              role={backupMessage.type === 'error' ? 'alert' : 'status'}
+            >
+              {backupMessage.text}
+            </p>
+          )}
 
           <nav className="workspace-tabs app-tabs" aria-label="Seções principais">
             <button
@@ -124,7 +176,7 @@ function App(): React.JSX.Element {
                               <button
                                 className="primary-button"
                                 type="button"
-                                onClick={() => setSelectedProject(project)}
+                                onClick={() => openProjectWorkspace(project, 'dashboard')}
                               >
                                 Abrir
                               </button>

@@ -2,6 +2,7 @@ import type { Collaborator, CreateCollaboratorInput, UpdateCollaboratorInput } f
 import type { ProjectWorkspaceApi } from './project-workspace'
 import type { GenerateProjectReportInput } from './project-report'
 import type { QuotationsApi } from './quotation'
+import type { GlobalSearchResults } from './global-search'
 
 export interface Project {
   id: number
@@ -25,6 +26,8 @@ export interface UpdateProjectInput extends CreateProjectInput {
 }
 
 export interface AppApi {
+  backupDatabase: () => Promise<boolean>
+  globalSearch: (term: string) => Promise<GlobalSearchResults>
   projects: {
     list: () => Promise<Project[]>
     create: (input: CreateProjectInput) => Promise<Project>
