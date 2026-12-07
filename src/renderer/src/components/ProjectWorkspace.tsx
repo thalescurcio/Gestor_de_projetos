@@ -8,11 +8,19 @@ import { ProjectDashboardTab } from './project-workspace/ProjectDashboardTab'
 import { ProjectExpensesTab } from './project-workspace/ProjectExpensesTab'
 import { ProjectAgendaTab } from './project-workspace/ProjectAgendaTab'
 import { PartQuotationsTab } from './project-workspace/PartQuotationsTab'
+import { ProjectDocumentsTab } from './project-workspace/ProjectDocumentsTab'
 import { ProjectTeamTab } from './project-workspace/ProjectTeamTab'
 import type { ProductSearchResult } from '../../../shared/quotation'
 
 export type ProjectWorkspaceTab =
-  'dashboard' | 'team' | 'meetings' | 'agenda' | 'daily-log' | 'expenses' | 'quotations'
+  | 'dashboard'
+  | 'team'
+  | 'meetings'
+  | 'agenda'
+  | 'daily-log'
+  | 'expenses'
+  | 'documents'
+  | 'quotations'
 
 interface ProjectWorkspaceProps {
   project: Project
@@ -28,6 +36,7 @@ const tabs: { id: ProjectWorkspaceTab; label: string }[] = [
   { id: 'agenda', label: 'Agenda' },
   { id: 'daily-log', label: 'Diário' },
   { id: 'expenses', label: 'Despesas' },
+  { id: 'documents', label: 'Documentos' },
   { id: 'quotations', label: 'Cotações de Peças' }
 ]
 
@@ -158,12 +167,23 @@ export function ProjectWorkspace({
               selectedProductDraft={selectedProductDraft}
               onProductDraftDismiss={() => setSelectedProductDraft(null)}
               onUploadDocument={workspace.uploadDocument}
+              onAttachDocument={workspace.attachDocument}
               onDeleteDocument={workspace.deleteDocument}
               onSave={(input) =>
                 'id' in input ? workspace.updateExpense(input) : workspace.createExpense(input)
               }
             />
           </div>
+          {activeTab === 'documents' && (
+            <ProjectDocumentsTab
+              projectId={project.id}
+              references={workspace.references}
+              onAttachDocument={workspace.attachReferenceDocument}
+              onAddLink={workspace.addReferenceLink}
+              onDelete={workspace.deleteReference}
+              onOpen={workspace.openReference}
+            />
+          )}
           {activeTab === 'quotations' && (
             <PartQuotationsTab projectId={project.id} onProductSelected={openProductInExpenses} />
           )}

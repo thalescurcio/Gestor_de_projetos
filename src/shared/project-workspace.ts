@@ -102,6 +102,13 @@ export interface DeleteProjectDocumentInput {
   project_id: number
 }
 
+export interface AttachProjectDocumentInput {
+  project_id: number
+  expense_id: number
+  /** Absolute path of a file already selected by the user in the renderer. */
+  source_path: string
+}
+
 export interface ProjectExpense {
   id: number
   project_id: number
@@ -183,6 +190,45 @@ export interface UpdateCollaboratorTaskInput extends CollaboratorTaskInput {
   id: number
 }
 
+// ─── Project References ────────────────────────────────────────────────────
+
+export type ProjectReferenceKind = 'document' | 'link'
+
+export interface ProjectReference {
+  id: number
+  project_id: number
+  kind: ProjectReferenceKind
+  title: string
+  url: string | null
+  original_name: string | null
+  mime_type: string | null
+  file_size: number | null
+  created_at: string
+}
+
+export interface CreateProjectReferenceLinkInput {
+  project_id: number
+  title: string
+  url: string
+}
+
+export interface CreateProjectReferenceDocumentInput {
+  project_id: number
+  title: string
+}
+
+export interface AttachProjectReferenceDocumentInput {
+  project_id: number
+  title: string
+  /** Absolute path of a file already selected by the user in the renderer. */
+  source_path: string
+}
+
+export interface DeleteProjectReferenceInput {
+  id: number
+  project_id: number
+}
+
 export interface ProjectWorkspaceApi {
   team: {
     list: (projectId: number) => Promise<ProjectCollaborator[]>
@@ -205,6 +251,7 @@ export interface ProjectWorkspaceApi {
     list: (projectId: number) => Promise<ProjectDocument[]>
     listByExpense: (projectId: number, expenseId: number) => Promise<ProjectDocument[]>
     upload: (input: UploadProjectDocumentInput) => Promise<ProjectDocument | null>
+    attach: (input: AttachProjectDocumentInput) => Promise<ProjectDocument>
     delete: (input: DeleteProjectDocumentInput) => Promise<void>
     open: (documentId: number) => Promise<void>
   }
@@ -222,5 +269,13 @@ export interface ProjectWorkspaceApi {
     list: (projectId: number) => Promise<CollaboratorTask[]>
     create: (input: CollaboratorTaskInput) => Promise<CollaboratorTask>
     update: (input: UpdateCollaboratorTaskInput) => Promise<CollaboratorTask>
+  }
+  references: {
+    list: (projectId: number) => Promise<ProjectReference[]>
+    addLink: (input: CreateProjectReferenceLinkInput) => Promise<ProjectReference>
+    uploadDocument: (input: CreateProjectReferenceDocumentInput) => Promise<ProjectReference | null>
+    attachDocument: (input: AttachProjectReferenceDocumentInput) => Promise<ProjectReference>
+    delete: (input: DeleteProjectReferenceInput) => Promise<void>
+    open: (referenceId: number) => Promise<void>
   }
 }

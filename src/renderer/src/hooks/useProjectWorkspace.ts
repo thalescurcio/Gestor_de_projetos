@@ -1,20 +1,25 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Collaborator, CreateCollaboratorInput } from '../../../shared/collaborator'
 import type {
+  AttachProjectDocumentInput,
+  AttachProjectReferenceDocumentInput,
   CollaboratorTask,
   CollaboratorTaskInput,
+  CreateProjectReferenceLinkInput,
   DailyActivity,
   DailyActivityImportInput,
   DailyActivityImportResult,
   DailyActivityInput,
   DeleteProjectDocumentInput,
   DeleteProjectEventInput,
+  DeleteProjectReferenceInput,
   MeetingReport,
   MeetingReportInput,
   ProjectEvent,
   ProjectEventInput,
   ProjectCollaborator,
   ProjectDocument,
+  ProjectReference,
   ProjectExpense,
   ProjectExpenseInput,
   UpdateCollaboratorTaskInput,
@@ -30,6 +35,7 @@ interface UseProjectWorkspaceResult {
   meetings: MeetingReport[]
   activities: DailyActivity[]
   documents: ProjectDocument[]
+  references: ProjectReference[]
   expenses: ProjectExpense[]
   tasks: CollaboratorTask[]
   events: ProjectEvent[]
@@ -46,14 +52,19 @@ interface UseProjectWorkspaceResult {
   importActivities: (input: DailyActivityImportInput) => Promise<DailyActivityImportResult>
   updateActivity: (input: UpdateDailyActivityInput) => Promise<void>
   uploadDocument: (input: UploadProjectDocumentInput) => Promise<void>
+  attachDocument: (input: AttachProjectDocumentInput) => Promise<ProjectDocument>
   deleteDocument: (input: DeleteProjectDocumentInput) => Promise<void>
   openDocument: (documentId: number) => Promise<void>
-  createExpense: (input: ProjectExpenseInput) => Promise<void>
-  updateExpense: (input: UpdateProjectExpenseInput) => Promise<void>
+  createExpense: (input: ProjectExpenseInput) => Promise<ProjectExpense>
+  updateExpense: (input: UpdateProjectExpenseInput) => Promise<ProjectExpense>
   createProjectEvent: (input: ProjectEventInput) => Promise<void>
   deleteProjectEvent: (input: DeleteProjectEventInput) => Promise<void>
   createTask: (input: CollaboratorTaskInput) => Promise<void>
   updateTask: (input: UpdateCollaboratorTaskInput) => Promise<void>
+  addReferenceLink: (input: CreateProjectReferenceLinkInput) => Promise<ProjectReference>
+  attachReferenceDocument: (input: AttachProjectReferenceDocumentInput) => Promise<ProjectReference>
+  deleteReference: (input: DeleteProjectReferenceInput) => Promise<void>
+  openReference: (referenceId: number) => Promise<void>
 }
 
 function sortByDateDescending<
@@ -70,6 +81,12 @@ function sortByDateDescending<
     const secondDate = second[dateKey] ?? ''
     return secondDate.localeCompare(firstDate) || second.id - first.id
   })
+}
+
+function sortReferencesByDateDescending(references: ProjectReference[]): ProjectReference[] {
+  return [...references].sort(
+    (first, second) => second.created_at.localeCompare(first.created_at) || second.id - first.id
+  )
 }
 
 function sortTasksByDueDate(tasks: CollaboratorTask[]): CollaboratorTask[] {
@@ -93,6 +110,7 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
   const [meetings, setMeetings] = useState<MeetingReport[]>([])
   const [activities, setActivities] = useState<DailyActivity[]>([])
   const [documents, setDocuments] = useState<ProjectDocument[]>([])
+  const [references, setReferences] = useState<ProjectReference[]>([])
   const [expenses, setExpenses] = useState<ProjectExpense[]>([])
   const [tasks, setTasks] = useState<CollaboratorTask[]>([])
   const [events, setEvents] = useState<ProjectEvent[]>([])
@@ -112,7 +130,8 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
       window.api.projectWorkspace.documents.list(projectId),
       window.api.projectWorkspace.expenses.list(projectId),
       window.api.projectWorkspace.tasks.list(projectId),
-      window.api.projectWorkspace.events.list(projectId)
+      window.api.projectWorkspace.events.list(projectId),
+      window.api.projectWorkspace.references.list(projectId)
     ])
       .then(
         ([
@@ -123,7 +142,8 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
           loadedDocuments,
           loadedExpenses,
           loadedTasks,
-          loadedEvents
+          loadedEvents,
+          loadedReferences
         ]) => {
           if (!isActive) return
           setAllCollaborators(collaborators)
@@ -134,6 +154,7 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
           setExpenses(sortByDateDescending(loadedExpenses, 'expense_date'))
           setTasks(sortTasksByDueDate(loadedTasks))
           setEvents(sortProjectEvents(loadedEvents))
+          setReferences(loadedReferences)
         }
       )
       .catch((cause: unknown) => {
@@ -280,6 +301,12 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
     }
   }
 
+  async function attachDocument(input: AttachProjectDocumentInput): Promise<ProjectDocument> {
+    const document = await window.api.projectWorkspace.documents.attach(input)
+    setDocuments((current) => sortByDateDescending([...current, document], 'uploaded_at'))
+    return document
+  }
+
   async function deleteDocument(input: DeleteProjectDocumentInput): Promise<void> {
     await window.api.projectWorkspace.documents.delete(input)
     setDocuments((current) => current.filter((doc) => doc.id !== input.id))
@@ -289,17 +316,18 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
     await window.api.projectWorkspace.documents.open(documentId)
   }
 
-  async function createExpense(input: ProjectExpenseInput): Promise<void> {
+  async function createExpense(input: ProjectExpenseInput): Promise<ProjectExpense> {
     setIsSaving(true)
     try {
       const expense = await window.api.projectWorkspace.expenses.create(input)
       setExpenses((current) => sortByDateDescending([...current, expense], 'expense_date'))
+      return expense
     } finally {
       setIsSaving(false)
     }
   }
 
-  async function updateExpense(input: UpdateProjectExpenseInput): Promise<void> {
+  async function updateExpense(input: UpdateProjectExpenseInput): Promise<ProjectExpense> {
     setIsSaving(true)
     try {
       const expense = await window.api.projectWorkspace.expenses.update(input)
@@ -309,6 +337,7 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
           'expense_date'
         )
       )
+      return expense
     } finally {
       setIsSaving(false)
     }
@@ -356,12 +385,38 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
     }
   }
 
+  async function addReferenceLink(
+    input: CreateProjectReferenceLinkInput
+  ): Promise<ProjectReference> {
+    const reference = await window.api.projectWorkspace.references.addLink(input)
+    setReferences((current) => sortReferencesByDateDescending([...current, reference]))
+    return reference
+  }
+
+  async function attachReferenceDocument(
+    input: AttachProjectReferenceDocumentInput
+  ): Promise<ProjectReference> {
+    const reference = await window.api.projectWorkspace.references.attachDocument(input)
+    setReferences((current) => sortReferencesByDateDescending([...current, reference]))
+    return reference
+  }
+
+  async function deleteReference(input: DeleteProjectReferenceInput): Promise<void> {
+    await window.api.projectWorkspace.references.delete(input)
+    setReferences((current) => current.filter((reference) => reference.id !== input.id))
+  }
+
+  async function openReference(referenceId: number): Promise<void> {
+    await window.api.projectWorkspace.references.open(referenceId)
+  }
+
   return {
     team,
     availableCollaborators,
     meetings,
     activities,
     documents,
+    references,
     expenses,
     tasks,
     events,
@@ -378,6 +433,7 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
     importActivities,
     updateActivity,
     uploadDocument,
+    attachDocument,
     deleteDocument,
     openDocument,
     createExpense,
@@ -385,6 +441,10 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
     createProjectEvent,
     deleteProjectEvent,
     createTask,
-    updateTask
+    updateTask,
+    addReferenceLink,
+    attachReferenceDocument,
+    deleteReference,
+    openReference
   }
 }

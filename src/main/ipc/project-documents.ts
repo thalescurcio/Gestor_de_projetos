@@ -3,7 +3,11 @@ import type Database from 'better-sqlite3'
 import { copyFile, mkdir, stat, unlink } from 'node:fs/promises'
 import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import type { ProjectDocument, UploadProjectDocumentInput } from '../../shared/project-workspace'
+import type {
+  AttachProjectDocumentInput,
+  ProjectDocument,
+  UploadProjectDocumentInput
+} from '../../shared/project-workspace'
 import { assertProjectExists } from '../db/assertions'
 import { asRecord, getErrorMessage, isPositiveId } from '../utils/validation'
 
@@ -14,6 +18,30 @@ interface ProjectDocumentRow extends ProjectDocument {
 interface ProjectDocumentListRow extends ProjectDocument {
   collaborator_name: string | null
 }
+
+const allowedExtensions = [
+  '.pdf',
+  '.doc',
+  '.docx',
+  '.xls',
+  '.xlsx',
+  '.odt',
+  '.ods',
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.webp',
+  '.gif',
+  '.bmp',
+  '.tif',
+  '.tiff',
+  '.txt',
+  '.csv',
+  '.xml',
+  '.zip'
+]
+
+const maximumFileSizeBytes = 50 * 1024 * 1024
 
 export function registerProjectDocumentHandlers(database: Database.Database): void {
   ipcMain.handle('project-documents:list', (_event, projectId: unknown): ProjectDocument[] => {
@@ -67,33 +95,9 @@ export function registerProjectDocumentHandlers(database: Database.Database): vo
 
       assertProjectExists(database, value.project_id)
 
-      // Validate expense_id belongs to this project
       if (value.expense_id !== null) {
-        const expense = database
-          .prepare<[number, number], { id: number }>(
-            'SELECT id FROM project_expenses WHERE id = ? AND project_id = ?'
-          )
-          .get(value.expense_id, value.project_id)
-        if (!expense) throw new Error('A despesa não foi encontrada neste projeto.')
+        assertExpenseBelongsToProject(database, value.project_id, value.expense_id)
       }
-
-      const allowedExtensions = [
-        '.pdf',
-        '.doc',
-        '.docx',
-        '.xls',
-        '.xlsx',
-        '.odt',
-        '.ods',
-        '.png',
-        '.jpg',
-        '.jpeg',
-        '.webp',
-        '.gif',
-        '.txt',
-        '.csv',
-        '.zip'
-      ]
 
       const result = await dialog.showOpenDialog({
         properties: ['openFile', 'multiSelections'],
@@ -101,23 +105,7 @@ export function registerProjectDocumentHandlers(database: Database.Database): vo
         filters: [
           {
             name: 'Documentos e Imagens',
-            extensions: [
-              'pdf',
-              'doc',
-              'docx',
-              'xls',
-              'xlsx',
-              'odt',
-              'ods',
-              'png',
-              'jpg',
-              'jpeg',
-              'webp',
-              'gif',
-              'txt',
-              'csv',
-              'zip'
-            ]
+            extensions: allowedExtensions.map((extension) => extension.slice(1))
           }
         ]
       })
@@ -125,71 +113,29 @@ export function registerProjectDocumentHandlers(database: Database.Database): vo
       if (result.canceled || result.filePaths.length === 0) return null
 
       // Upload only the first selected file (single upload per call)
-      const sourcePath = result.filePaths[0]
-      const fileExtension = extname(basename(sourcePath)).toLowerCase()
+      return storeProjectDocument(database, result.filePaths[0], value)
+    }
+  )
 
-      if (!allowedExtensions.includes(fileExtension)) {
-        throw new Error(
-          `Tipo de arquivo não permitido (${fileExtension}). Use PDF, Word, Excel, imagens ou texto.`
-        )
+  ipcMain.handle(
+    'project-documents:attach',
+    async (_event, value: unknown): Promise<ProjectDocument> => {
+      if (!isAttachProjectDocumentInput(value)) {
+        throw new Error('Os dados do anexo são inválidos.')
+      }
+      if (!isAbsolute(value.source_path)) {
+        throw new Error('O caminho do arquivo a anexar é inválido.')
       }
 
-      const sourceStats = await stat(sourcePath)
-      if (!sourceStats.isFile()) {
-        throw new Error('O item selecionado não é um arquivo.')
-      }
+      assertProjectExists(database, value.project_id)
+      assertExpenseBelongsToProject(database, value.project_id, value.expense_id)
 
-      // 50 MB limit
-      if (sourceStats.size > 50 * 1024 * 1024) {
-        throw new Error('O arquivo excede o limite de 50 MB.')
-      }
-
-      const userDataPath = app.getPath('userData')
-      const projectDirectory = join(userDataPath, 'project-documents', String(value.project_id))
-      const originalName = basename(sourcePath)
-      const storagePath = join(
-        'project-documents',
-        String(value.project_id),
-        `${randomUUID()}${fileExtension}`
-      )
-      const destinationPath = resolve(userDataPath, storagePath)
-
-      await mkdir(projectDirectory, { recursive: true })
-      await copyFile(sourcePath, destinationPath)
-
-      try {
-        const insertResult = database
-          .prepare<
-            [number, number | null, number | null, number | null, string, string, string, number]
-          >(
-            `INSERT INTO project_documents
-               (project_id, collaborator_id, daily_activity_id, expense_id,
-                original_name, storage_path, mime_type, file_size)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-          )
-          .run(
-            value.project_id,
-            value.collaborator_id,
-            value.daily_activity_id,
-            value.expense_id,
-            originalName,
-            storagePath,
-            getMimeType(fileExtension),
-            sourceStats.size
-          )
-
-        return getProjectDocument(database, Number(insertResult.lastInsertRowid))
-      } catch (cause) {
-        try {
-          await unlink(destinationPath)
-        } catch (cleanupCause) {
-          throw new Error(
-            `Não foi possível registrar o documento (${getErrorMessage(cause)}) nem remover a cópia temporária (${getErrorMessage(cleanupCause)}).`,
-            { cause: cleanupCause }
-          )
-        }
-        throw cause
-      }
+      return storeProjectDocument(database, value.source_path, {
+        project_id: value.project_id,
+        collaborator_id: null,
+        daily_activity_id: null,
+        expense_id: value.expense_id
+      })
     }
   )
 
@@ -271,6 +217,101 @@ export function registerProjectDocumentHandlers(database: Database.Database): vo
   })
 }
 
+function assertExpenseBelongsToProject(
+  database: Database.Database,
+  projectId: number,
+  expenseId: number
+): void {
+  const expense = database
+    .prepare<[number, number], { id: number }>(
+      'SELECT id FROM project_expenses WHERE id = ? AND project_id = ?'
+    )
+    .get(expenseId, projectId)
+  if (!expense) throw new Error('A despesa não foi encontrada neste projeto.')
+}
+
+async function storeProjectDocument(
+  database: Database.Database,
+  sourcePath: string,
+  input: UploadProjectDocumentInput
+): Promise<ProjectDocument> {
+  const fileExtension = extname(basename(sourcePath)).toLowerCase()
+
+  if (!allowedExtensions.includes(fileExtension)) {
+    throw new Error(
+      `Tipo de arquivo não permitido (${fileExtension}). Use PDF, Word, Excel, imagens, texto ou XML.`
+    )
+  }
+
+  const sourceStats = await stat(sourcePath)
+  if (!sourceStats.isFile()) {
+    throw new Error('O item selecionado não é um arquivo.')
+  }
+
+  if (sourceStats.size > maximumFileSizeBytes) {
+    throw new Error('O arquivo excede o limite de 50 MB.')
+  }
+
+  const userDataPath = app.getPath('userData')
+  const projectDirectory = join(userDataPath, 'project-documents', String(input.project_id))
+  const originalName = basename(sourcePath)
+  const storagePath = join(
+    'project-documents',
+    String(input.project_id),
+    `${randomUUID()}${fileExtension}`
+  )
+  const destinationPath = resolve(userDataPath, storagePath)
+
+  await mkdir(projectDirectory, { recursive: true })
+  await copyFile(sourcePath, destinationPath)
+
+  try {
+    const insertResult = database
+      .prepare<
+        [number, number | null, number | null, number | null, string, string, string, number]
+      >(
+        `INSERT INTO project_documents
+           (project_id, collaborator_id, daily_activity_id, expense_id,
+            original_name, storage_path, mime_type, file_size)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        input.project_id,
+        input.collaborator_id,
+        input.daily_activity_id,
+        input.expense_id,
+        originalName,
+        storagePath,
+        getMimeType(fileExtension),
+        sourceStats.size
+      )
+
+    return getProjectDocument(database, Number(insertResult.lastInsertRowid))
+  } catch (cause) {
+    try {
+      await unlink(destinationPath)
+    } catch (cleanupCause) {
+      throw new Error(
+        `Não foi possível registrar o documento (${getErrorMessage(cause)}) nem remover a cópia temporária (${getErrorMessage(cleanupCause)}).`,
+        { cause: cleanupCause }
+      )
+    }
+    throw cause
+  }
+}
+
+function isAttachProjectDocumentInput(value: unknown): value is AttachProjectDocumentInput {
+  const input = asRecord(value)
+  if (!input) return false
+
+  return (
+    isPositiveId(input.project_id) &&
+    isPositiveId(input.expense_id) &&
+    typeof input.source_path === 'string' &&
+    input.source_path.trim() !== ''
+  )
+}
+
 function isUploadProjectDocumentInput(value: unknown): value is UploadProjectDocumentInput {
   const input = asRecord(value)
   if (!input) return false
@@ -312,8 +353,12 @@ function getMimeType(extension: string): string {
     '.jpeg': 'image/jpeg',
     '.webp': 'image/webp',
     '.gif': 'image/gif',
+    '.bmp': 'image/bmp',
+    '.tif': 'image/tiff',
+    '.tiff': 'image/tiff',
     '.txt': 'text/plain',
     '.csv': 'text/csv',
+    '.xml': 'application/xml',
     '.zip': 'application/zip'
   }
   return types[extension] ?? 'application/octet-stream'

@@ -26,6 +26,7 @@ export interface UpdateProjectInput extends CreateProjectInput {
 }
 
 export interface AppApi {
+  getPathForFile: (file: File) => string
   backupDatabase: () => Promise<boolean>
   globalSearch: (term: string) => Promise<GlobalSearchResults>
   projects: {

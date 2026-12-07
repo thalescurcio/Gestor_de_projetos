@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+﻿import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
 import type {
   Collaborator,
@@ -19,6 +19,8 @@ import type {
   ShippingRequest
 } from '../shared/quotation'
 import type {
+  AttachProjectDocumentInput,
+  AttachProjectReferenceDocumentInput,
   CollaboratorTask,
   CollaboratorTaskInput,
   DeleteProjectDocumentInput,
@@ -41,11 +43,16 @@ import type {
   UpdateDailyActivityInput,
   UpdateMeetingReportInput,
   UpdateProjectExpenseInput,
-  UploadProjectDocumentInput
+  UploadProjectDocumentInput,
+  CreateProjectReferenceLinkInput,
+  CreateProjectReferenceDocumentInput,
+  DeleteProjectReferenceInput,
+  ProjectReference
 } from '../shared/project-workspace'
 
 // Custom APIs for renderer
 const api: AppApi = {
+  getPathForFile: (file: File): string => webUtils.getPathForFile(file),
   backupDatabase: async (): Promise<boolean> => {
     const result: unknown = await ipcRenderer.invoke('app:backup-database')
     if (typeof result !== 'boolean') {
@@ -233,6 +240,13 @@ const api: AppApi = {
         }
         return document
       },
+      attach: async (input: AttachProjectDocumentInput): Promise<ProjectDocument> => {
+        const document: unknown = await ipcRenderer.invoke('project-documents:attach', input)
+        if (!isProjectDocument(document)) {
+          throw new Error('A resposta do IPC project-documents:attach é inválida.')
+        }
+        return document
+      },
       delete: async (input: DeleteProjectDocumentInput): Promise<void> => {
         await ipcRenderer.invoke('project-documents:delete', input)
       },
@@ -303,6 +317,43 @@ const api: AppApi = {
           throw new Error('A resposta do IPC collaborator-tasks:update é inválida.')
         }
         return task
+      }
+    },
+    references: {
+      list: async (projectId: number): Promise<ProjectReference[]> => {
+        const refs: unknown = await ipcRenderer.invoke('references:list', projectId)
+        if (!isArrayOf(refs, isProjectReference)) {
+          throw new Error('A resposta do IPC references:list \u00e9 inv\u00e1lida.')
+        }
+        return refs
+      },
+      addLink: async (input: CreateProjectReferenceLinkInput): Promise<ProjectReference> => {
+        const ref: unknown = await ipcRenderer.invoke('references:add-link', input)
+        if (!isProjectReference(ref)) {
+          throw new Error('A resposta do IPC references:add-link \u00e9 inv\u00e1lida.')
+        }
+        return ref as ProjectReference
+      },
+      uploadDocument: async (input: CreateProjectReferenceDocumentInput): Promise<ProjectReference | null> => {
+        const ref: unknown = await ipcRenderer.invoke('references:upload-document', input)
+        if (ref === null) return null
+        if (!isProjectReference(ref)) {
+          throw new Error('A resposta do IPC references:upload-document \u00e9 inv\u00e1lida.')
+        }
+        return ref as ProjectReference
+      },
+      attachDocument: async (input: AttachProjectReferenceDocumentInput): Promise<ProjectReference> => {
+        const ref: unknown = await ipcRenderer.invoke('references:attach-document', input)
+        if (!isProjectReference(ref)) {
+          throw new Error('A resposta do IPC references:attach-document é inválida.')
+        }
+        return ref as ProjectReference
+      },
+      delete: async (input: DeleteProjectReferenceInput): Promise<void> => {
+        await ipcRenderer.invoke('references:delete', input)
+      },
+      open: async (referenceId: number): Promise<void> => {
+        await ipcRenderer.invoke('references:open', referenceId)
       }
     }
   },
@@ -611,6 +662,22 @@ function isArrayOf<T>(value: unknown, isItem: (item: unknown) => item is T): val
   return Array.isArray(value) && value.every(isItem)
 }
 
+
+function isProjectReference(value: unknown): value is ProjectReference {
+  if (typeof value !== 'object' || value === null) return false
+  const r = value as Record<string, unknown>
+  return (
+    isPositiveId(r.id) &&
+    isPositiveId(r.project_id) &&
+    (r.kind === 'document' || r.kind === 'link') &&
+    typeof r.title === 'string' &&
+    (r.url === null || typeof r.url === 'string') &&
+    (r.original_name === null || typeof r.original_name === 'string') &&
+    (r.mime_type === null || typeof r.mime_type === 'string') &&
+    (r.file_size === null || (typeof r.file_size === 'number' && Number.isSafeInteger(r.file_size) && r.file_size >= 0)) &&
+    typeof r.created_at === 'string'
+  )
+}
 function isPositiveId(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
 }

@@ -1,7 +1,7 @@
 import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import pdfWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 import readXlsxFile from 'read-excel-file/browser'
-import { createWorker, OEM } from 'tesseract.js'
+import { recognizePdfPages } from './ocr'
 import {
   normalizeDailyActivityDate,
   parseDailyActivityCsv,
@@ -93,7 +93,7 @@ async function parseDailyActivityPdf(
       textParseError = cause
     }
 
-    const ocrPages = await recognizePdfPages(document, onProgress)
+    const ocrPages = await recognizePdfPages(document, onProgress, maximumPdfPages)
     const ocrText = ocrPages.join('\n')
     let activities: DailyActivityImportRow[]
     try {
@@ -121,51 +121,6 @@ async function parseDailyActivityPdf(
     }
   } finally {
     await loadingTask.destroy()
-  }
-}
-
-async function recognizePdfPages(
-  document: Awaited<ReturnType<typeof getDocument>['promise']>,
-  onProgress: DailyActivityImportProgress
-): Promise<string[]> {
-  const workerBaseUrl = new URL('./ocr/', window.location.href)
-  const worker = await createWorker('por', OEM.LSTM_ONLY, {
-    workerPath: new URL('worker.min.js', workerBaseUrl).toString(),
-    corePath: new URL('core/tesseract-core-simd-lstm.wasm.js', workerBaseUrl).toString(),
-    langPath: new URL('lang/', workerBaseUrl).toString(),
-    workerBlobURL: false,
-    gzip: true,
-    logger: ({ status, progress }) => {
-      if (status === 'recognizing text' && Number.isFinite(progress)) {
-        onProgress(`Reconhecendo texto: ${Math.round(progress * 100)}%.`)
-      }
-    }
-  })
-
-  try {
-    const pages: string[] = []
-    for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
-      onProgress(`Aplicando OCR: página ${pageNumber} de ${document.numPages}.`)
-      const page = await document.getPage(pageNumber)
-      const viewport = page.getViewport({ scale: 2 })
-      const canvas = window.document.createElement('canvas')
-      canvas.width = Math.ceil(viewport.width)
-      canvas.height = Math.ceil(viewport.height)
-      const context = canvas.getContext('2d')
-      if (!context) throw new Error('Não foi possível preparar a página do PDF para OCR.')
-
-      try {
-        await page.render({ canvas, canvasContext: context, viewport }).promise
-        const result = await worker.recognize(canvas)
-        pages.push(result.data.text)
-      } finally {
-        canvas.width = 0
-        canvas.height = 0
-      }
-    }
-    return pages
-  } finally {
-    await worker.terminate()
   }
 }
 
@@ -359,7 +314,7 @@ function normalizePdfHeader(value: string): string {
     .replace(/\s+/g, '_')
 }
 
-function positionTextItems(items: unknown[]): string {
+export function positionTextItems(items: unknown[]): string {
   const positionedItems: { text: string; x: number; y: number; width: number }[] = []
   for (const item of items) {
     if (isPositionedTextItem(item) && item.str.trim() !== '') {

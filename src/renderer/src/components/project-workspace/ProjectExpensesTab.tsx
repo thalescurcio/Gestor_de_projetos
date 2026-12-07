@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useRef, useState } from 'react'
 import {
   formatCep,
   formatCurrencyBRL,
@@ -15,6 +15,7 @@ import type {
   ShippingRequest
 } from '../../../../shared/quotation'
 import type {
+  AttachProjectDocumentInput,
   DeleteProjectDocumentInput,
   ProjectDocument,
   ProjectExpense,
@@ -22,6 +23,13 @@ import type {
   UpdateProjectExpenseInput,
   UploadProjectDocumentInput
 } from '../../../../shared/project-workspace'
+import {
+  expenseDocumentAccept,
+  extractExpenseDocumentText,
+  parseExpenseDocumentText,
+  validateExpenseDocumentFile,
+  type ExtractedExpenseDocument
+} from '../../utils/expense-document'
 
 interface ProjectExpensesTabProps {
   expenses: ProjectExpense[]
@@ -30,8 +38,16 @@ interface ProjectExpensesTabProps {
   selectedProductDraft: ProductSearchResult | null
   onProductDraftDismiss: () => void
   onUploadDocument: (input: UploadProjectDocumentInput) => Promise<void>
+  onAttachDocument: (input: AttachProjectDocumentInput) => Promise<ProjectDocument>
   onDeleteDocument: (input: DeleteProjectDocumentInput) => Promise<void>
-  onSave: (input: ProjectExpenseInput | UpdateProjectExpenseInput) => Promise<void>
+  onSave: (input: ProjectExpenseInput | UpdateProjectExpenseInput) => Promise<ProjectExpense>
+}
+
+const expenseDocumentKindLabels: Record<ExtractedExpenseDocument['kind'], string> = {
+  boleto: 'Boleto',
+  nota: 'Nota fiscal',
+  recibo: 'Recibo',
+  documento: 'Documento'
 }
 
 type ExpenseType = ProjectExpenseInput['expense_type']
@@ -83,6 +99,7 @@ export function ProjectExpensesTab({
   selectedProductDraft,
   onProductDraftDismiss,
   onUploadDocument,
+  onAttachDocument,
   onDeleteDocument,
   onSave
 }: ProjectExpensesTabProps): React.JSX.Element {
@@ -114,6 +131,14 @@ export function ProjectExpensesTab({
   const [isLoadingDocuments, setIsLoadingDocuments] = useState(false)
   const [isUploadingDocument, setIsUploadingDocument] = useState(false)
   const [documentsError, setDocumentsError] = useState<string | null>(null)
+  const [stagedDocuments, setStagedDocuments] = useState<File[]>([])
+  const [isReadingDocument, setIsReadingDocument] = useState(false)
+  const [documentProgress, setDocumentProgress] = useState<string | null>(null)
+  const [documentNotice, setDocumentNotice] = useState<string | null>(null)
+  const [documentError, setDocumentError] = useState<string | null>(null)
+  const [isDragOverDocument, setIsDragOverDocument] = useState(false)
+  const [attachmentsNotice, setAttachmentsNotice] = useState<string | null>(null)
+  const expenseDocumentInputRef = useRef<HTMLInputElement>(null)
   const activeProductDraft = selectedProductDraft
     ? { ...selectedProductDraft, title: productTitle, price: productPrice }
     : null
@@ -138,6 +163,13 @@ export function ProjectExpensesTab({
     setShippingError(null)
     setQuotationError(null)
     setSavedQuotation(null)
+    setStagedDocuments([])
+    setIsReadingDocument(false)
+    setDocumentProgress(null)
+    setDocumentNotice(null)
+    setDocumentError(null)
+    setIsDragOverDocument(false)
+    setAttachmentsNotice(null)
     onProductDraftDismiss()
   }
 
@@ -226,6 +258,81 @@ export function ProjectExpensesTab({
     } catch (cause) {
       setDocumentsError(getErrorMessage(cause, 'Não foi possível abrir o comprovante.'))
     }
+  }
+
+  async function handleStagedExpenseDocuments(files: File[]): Promise<void> {
+    if (files.length === 0) return
+
+    setDocumentNotice(null)
+    setDocumentError(null)
+    const accepted: File[] = []
+    const rejectedMessages: string[] = []
+    for (const file of files) {
+      const validationError = validateExpenseDocumentFile(file)
+      if (validationError) rejectedMessages.push(validationError)
+      else accepted.push(file)
+    }
+    if (rejectedMessages.length > 0) setDocumentError(rejectedMessages.join(' '))
+    if (accepted.length === 0) return
+
+    setStagedDocuments((current) => [...current, ...accepted])
+    await readExpenseDocumentValues(accepted[0])
+  }
+
+  async function readExpenseDocumentValues(file: File): Promise<void> {
+    setIsReadingDocument(true)
+    setDocumentProgress(`Lendo "${file.name}"...`)
+    try {
+      const { text, source } = await extractExpenseDocumentText(file, setDocumentProgress)
+      if (source === null) {
+        setDocumentNotice(
+          `Arquivo "${file.name}" será anexado à despesa. Este formato não permite leitura automática de valores — preencha os campos manualmente.`
+        )
+        return
+      }
+
+      const parsed = parseExpenseDocumentText(text)
+      applyExtractedExpenseValues(parsed)
+      setDocumentNotice(buildDocumentReadNotice(file.name, source, parsed))
+    } catch (cause) {
+      setDocumentError(
+        `${getErrorMessage(cause, 'Não foi possível ler o documento.')} O arquivo será anexado mesmo assim — preencha os campos manualmente.`
+      )
+    } finally {
+      setIsReadingDocument(false)
+      setDocumentProgress(null)
+    }
+  }
+
+  function applyExtractedExpenseValues(parsed: ExtractedExpenseDocument): void {
+    if (parsed.amount !== null) setAmount(parsed.amount.toFixed(2))
+    if (parsed.date !== null) setExpenseDate(parsed.date)
+    if (parsed.payee !== null) {
+      if (description.trim() === '') setDescription(parsed.payee)
+      if (expenseType === 'third_party' && thirdPartyName.trim() === '') {
+        setThirdPartyName(parsed.payee)
+      }
+    }
+  }
+
+  function buildDocumentReadNotice(
+    fileName: string,
+    source: string,
+    parsed: ExtractedExpenseDocument
+  ): string {
+    const foundFields: string[] = []
+    if (parsed.amount !== null) foundFields.push(`valor ${formatCurrencyBRL(parsed.amount)}`)
+    if (parsed.date !== null) foundFields.push(`data ${formatDateBR(parsed.date)}`)
+    if (parsed.payee !== null) foundFields.push(`beneficiário ${parsed.payee}`)
+
+    if (foundFields.length === 0) {
+      return `Não foi possível identificar valores em "${fileName}". O arquivo será anexado à despesa — preencha os campos manualmente.`
+    }
+    return `${expenseDocumentKindLabels[parsed.kind]} lido de "${fileName}" (${source}): ${foundFields.join(' · ')}. Confira os campos antes de salvar.`
+  }
+
+  function removeStagedExpenseDocument(index: number): void {
+    setStagedDocuments((current) => current.filter((_, itemIndex) => itemIndex !== index))
   }
 
   function updatePackageDetail(field: keyof typeof initialPackage, value: string): void {
@@ -364,8 +471,29 @@ export function ProjectExpensesTab({
         amount: parsedAmount,
         third_party_name: expenseType === 'third_party' ? thirdPartyName.trim() || null : null
       }
-      await onSave(editingExpense ? { ...input, id: editingExpense.id } : input)
+      const savedExpense = await onSave(
+        editingExpense ? { ...input, id: editingExpense.id } : input
+      )
+      const failedAttachments: string[] = []
+      for (const file of stagedDocuments) {
+        try {
+          const sourcePath = window.api.getPathForFile(file)
+          if (sourcePath === '') throw new Error('caminho do arquivo não disponível')
+          await onAttachDocument({
+            project_id: projectId,
+            expense_id: savedExpense.id,
+            source_path: sourcePath
+          })
+        } catch {
+          failedAttachments.push(file.name)
+        }
+      }
       resetForm()
+      if (failedAttachments.length > 0) {
+        setAttachmentsNotice(
+          `Despesa salva, mas não foi possível anexar: ${failedAttachments.join(', ')}. Abra "Ver comprovantes" na despesa para tentar novamente.`
+        )
+      }
     } catch (cause) {
       setError(getErrorMessage(cause, 'Não foi possível salvar a despesa. Tente novamente.'))
     }
@@ -388,6 +516,12 @@ export function ProjectExpensesTab({
           </button>
         )}
       </div>
+
+      {attachmentsNotice && (
+        <p className="notice error-notice" role="alert">
+          {attachmentsNotice}
+        </p>
+      )}
 
       {isFormOpen && selectedProductDraft && (
         <div className="expense-shipping">
@@ -702,6 +836,88 @@ export function ProjectExpensesTab({
               disabled={isSaving}
             />
           </div>
+          <div
+            className={`form-field expense-document-field${isDragOverDocument ? ' is-drag-over' : ''}`}
+            onDragOver={(event) => {
+              event.preventDefault()
+              setIsDragOverDocument(true)
+            }}
+            onDragLeave={() => setIsDragOverDocument(false)}
+            onDrop={(event) => {
+              event.preventDefault()
+              setIsDragOverDocument(false)
+              void handleStagedExpenseDocuments(Array.from(event.dataTransfer.files))
+            }}
+          >
+            <span id="expense-document-label" className="expense-document-label">
+              Documento (boleto ou nota)
+            </span>
+            <div className="expense-document-picker">
+              <button
+                className="secondary-button"
+                type="button"
+                onClick={() => expenseDocumentInputRef.current?.click()}
+                disabled={isSaving || isReadingDocument}
+              >
+                Selecionar arquivo(s)
+              </button>
+              <span>
+                ou arraste e solte aqui · PDF, imagem, XML (NF-e), planilha, Word ou texto (máx. 50
+                MB). Os valores lidos do documento preenchem o formulário.
+              </span>
+            </div>
+            <input
+              ref={expenseDocumentInputRef}
+              type="file"
+              multiple
+              accept={expenseDocumentAccept}
+              aria-labelledby="expense-document-label"
+              className="expense-document-input"
+              onChange={(event) => {
+                const files = Array.from(event.target.files ?? [])
+                event.target.value = ''
+                void handleStagedExpenseDocuments(files)
+              }}
+              disabled={isSaving || isReadingDocument}
+            />
+            {isReadingDocument && (
+              <p className="notice" role="status">
+                {documentProgress ?? 'Lendo documento...'}
+              </p>
+            )}
+            {!isReadingDocument && documentNotice && (
+              <p className="notice" role="status">
+                {documentNotice}
+              </p>
+            )}
+            {documentError && (
+              <p className="form-error" role="alert">
+                {documentError}
+              </p>
+            )}
+            {stagedDocuments.length > 0 && (
+              <ul className="document-list expense-staged-documents">
+                {stagedDocuments.map((file, index) => (
+                  <li key={`${file.name}-${file.size}-${index}`}>
+                    <div>
+                      <strong>{file.name}</strong>
+                      <span>{formatFileSize(file.size)}</span>
+                    </div>
+                    <div className="document-actions">
+                      <button
+                        className="secondary-button"
+                        type="button"
+                        onClick={() => removeStagedExpenseDocument(index)}
+                        disabled={isSaving || isReadingDocument}
+                      >
+                        Remover
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
           {error && (
             <p className="form-error" role="alert">
               {error}
@@ -721,6 +937,7 @@ export function ProjectExpensesTab({
               type="submit"
               disabled={
                 isSaving ||
+                isReadingDocument ||
                 isCalculatingShipping ||
                 isSavingQuotation ||
                 (selectedProductDraft !== null && !savedQuotation)
@@ -728,9 +945,11 @@ export function ProjectExpensesTab({
             >
               {isSaving
                 ? 'Salvando...'
-                : selectedProductDraft && !savedQuotation
-                  ? 'Salve a cotação para continuar'
-                  : 'Salvar despesa'}
+                : isReadingDocument
+                  ? 'Lendo documento...'
+                  : selectedProductDraft && !savedQuotation
+                    ? 'Salve a cotação para continuar'
+                    : 'Salvar despesa'}
             </button>
           </div>
         </form>
@@ -798,7 +1017,7 @@ export function ProjectExpensesTab({
                           <div className="expense-documents-header">
                             <p className="notice">
                               Comprovantes vinculados a esta despesa. Formatos aceitos: PDF,
-                              imagens, planilhas e documentos do Word/Excel.
+                              imagens, XML (NF-e), planilhas e documentos do Word/Excel.
                             </p>
                             <button
                               className="primary-button"
