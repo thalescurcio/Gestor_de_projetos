@@ -1482,6 +1482,23 @@ tbody td {
   backdrop-filter: blur(4px);
 }
 
+.delete-project-warning {
+  display: grid;
+  gap: 10px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.delete-project-warning ul {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.delete-project-warning strong {
+  color: var(--text-primary);
+}
+
 .project-form,
 .collaborator-form {
   padding: 28px;

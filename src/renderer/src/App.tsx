@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ProjectWorkspace, type ProjectWorkspaceTab } from './components/ProjectWorkspace'
 import { ProjectFormDialog } from './components/ProjectFormDialog'
+import { DeleteProjectDialog } from './components/DeleteProjectDialog'
 import { GlobalSearch } from './components/GlobalSearch'
 import { useProjects } from './hooks/useProjects'
 import { formatProjectStatus, formatTimestampBR } from './utils/formatters'
@@ -12,6 +13,7 @@ function App(): React.JSX.Element {
   const [isBackingUp, setIsBackingUp] = useState(false)
   const [isRestoringBackup, setIsRestoringBackup] = useState(false)
   const [deletingProjectId, setDeletingProjectId] = useState<number | null>(null)
+  const [projectToDelete, setProjectToDelete] = useState<Project | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [backupMessage, setBackupMessage] = useState<{
     type: 'success' | 'error'
@@ -71,21 +73,24 @@ function App(): React.JSX.Element {
     }
   }
 
-  async function handleDeleteProject(project: Project): Promise<void> {
-    const confirmed = window.confirm(
-      `Excluir o projeto "${project.name}"? Todos os dados e documentos anexados serão removidos permanentemente.`
-    )
-    if (!confirmed) return
+  function openDeleteProjectDialog(project: Project): void {
+    setDeleteError(null)
+    setProjectToDelete(project)
+  }
+
+  async function handleConfirmDeleteProject(): Promise<void> {
+    if (!projectToDelete) return
 
     setDeleteError(null)
-    setDeletingProjectId(project.id)
+    setDeletingProjectId(projectToDelete.id)
     try {
-      await deleteProject(project.id)
+      await deleteProject(projectToDelete.id)
+      setProjectToDelete(null)
     } catch (deleteErrorCause) {
       setDeleteError(
-        `Não foi possível excluir o projeto: ${
-          deleteErrorCause instanceof Error ? deleteErrorCause.message : 'erro desconhecido'
-        }`
+        deleteErrorCause instanceof Error
+          ? deleteErrorCause.message
+          : 'Não foi possível excluir o projeto.'
       )
     } finally {
       setDeletingProjectId(null)
@@ -223,10 +228,12 @@ function App(): React.JSX.Element {
                               className="danger-button"
                               type="button"
                               aria-label={`Excluir projeto: ${project.name}`}
-                              onClick={() => void handleDeleteProject(project)}
+                              onClick={() => openDeleteProjectDialog(project)}
                               disabled={deletingProjectId === project.id}
                             >
-                              {deletingProjectId === project.id ? 'Excluindo...' : 'Excluir'}
+                              {deletingProjectId === project.id
+                                ? 'Excluindo...'
+                                : 'Excluir Projeto'}
                             </button>
                           </div>
                         </td>
@@ -243,6 +250,16 @@ function App(): React.JSX.Element {
                 project={projectToEdit ?? undefined}
                 onClose={closeForm}
                 onSave={(input) => ('id' in input ? updateProject(input) : createProject(input))}
+              />
+            )}
+
+            {projectToDelete && (
+              <DeleteProjectDialog
+                project={projectToDelete}
+                isDeleting={deletingProjectId === projectToDelete.id}
+                error={deleteError}
+                onConfirm={handleConfirmDeleteProject}
+                onClose={() => setProjectToDelete(null)}
               />
             )}
           </section>
