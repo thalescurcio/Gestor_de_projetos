@@ -1,10 +1,11 @@
 import { ZipArchive } from 'archiver'
 import { app, dialog, ipcMain } from 'electron'
-import type Database from 'better-sqlite3'
+import Database from 'better-sqlite3'
 import { createWriteStream } from 'node:fs'
-import { copyFile, mkdtemp, rm, stat } from 'node:fs/promises'
+import { copyFile, cp, mkdir, mkdtemp, rename, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { isAbsolute, join, relative, resolve } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import yauzl from 'yauzl'
 
 const ATTACHMENT_DIRECTORIES = ['project-documents', 'project-references'] as const
 
@@ -23,6 +24,22 @@ export function registerBackupHandlers(database: Database.Database): void {
     validateBackupDestination(userDataPath, destinationPath)
 
     await createBackupArchive(database, userDataPath, destinationPath)
+    return true
+  })
+
+  ipcMain.handle('app:restore-database', async (): Promise<boolean> => {
+    const result = await dialog.showOpenDialog({
+      title: 'Selecionar backup para restaurar',
+      properties: ['openFile'],
+      filters: [{ name: 'Backup do Gestor de Projetos', extensions: ['zip'] }]
+    })
+
+    if (result.canceled || result.filePaths.length === 0) return false
+
+    await restoreBackupArchive(database, app.getPath('userData'), result.filePaths[0], () => {
+      app.relaunch()
+      app.exit(0)
+    })
     return true
   })
 }
@@ -125,6 +142,212 @@ async function directoryExists(dirPath: string): Promise<boolean> {
   try {
     const info = await stat(dirPath)
     return info.isDirectory()
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Restores a backup ZIP: validates the embedded database, keeps a timestamped
+ * safety copy of the current database, swaps database + attachment folders,
+ * and invokes `onRestart` (the app relaunches and reopens the restored data).
+ * On failure after the swap starts, the safety copy is put back before restarting.
+ */
+export async function restoreBackupArchive(
+  database: Database.Database,
+  userDataPath: string,
+  zipPath: string,
+  onRestart: () => void
+): Promise<void> {
+  const extractionDir = await mkdtemp(join(tmpdir(), 'gestor-restore-'))
+  const timestamp = getLocalTimestamp()
+  const safetyDbPath = join(userDataPath, `gestor-before-restore-${timestamp}.db`)
+  const trashDir = join(userDataPath, `.restore-trash-${timestamp}`)
+
+  try {
+    await extractBackupArchive(zipPath, extractionDir)
+
+    const extractedDbPath = join(extractionDir, 'gestor.db')
+    if (!(await fileExists(extractedDbPath))) {
+      throw new Error('O backup selecionado não contém o arquivo gestor.db.')
+    }
+    validateRestoredDatabase(extractedDbPath)
+
+    await database.backup(safetyDbPath)
+    database.close()
+
+    try {
+      await copyFile(extractedDbPath, join(userDataPath, 'gestor.db'))
+      await rm(join(userDataPath, 'gestor.db-wal'), { force: true })
+      await rm(join(userDataPath, 'gestor.db-shm'), { force: true })
+
+      for (const folderName of ATTACHMENT_DIRECTORIES) {
+        const currentPath = join(userDataPath, folderName)
+        if (await directoryExists(currentPath)) {
+          await mkdir(trashDir, { recursive: true })
+          await rename(currentPath, join(trashDir, folderName))
+        }
+        const extractedPath = join(extractionDir, folderName)
+        if (await directoryExists(extractedPath)) {
+          await cp(extractedPath, currentPath, { recursive: true })
+        }
+      }
+      await rm(trashDir, { recursive: true, force: true })
+    } catch (swapError) {
+      await rollbackRestore(userDataPath, safetyDbPath, trashDir)
+      onRestart()
+      throw swapError
+    }
+
+    onRestart()
+  } finally {
+    await rm(extractionDir, { recursive: true, force: true })
+  }
+}
+
+async function rollbackRestore(
+  userDataPath: string,
+  safetyDbPath: string,
+  trashDir: string
+): Promise<void> {
+  try {
+    await copyFile(safetyDbPath, join(userDataPath, 'gestor.db'))
+  } catch {
+    // Best effort — the safety copy remains in userData for manual recovery.
+  }
+  for (const folderName of ATTACHMENT_DIRECTORIES) {
+    const currentPath = join(userDataPath, folderName)
+    const trashedPath = join(trashDir, folderName)
+    try {
+      await rm(currentPath, { recursive: true, force: true })
+      if (await directoryExists(trashedPath)) {
+        await rename(trashedPath, currentPath)
+      }
+    } catch {
+      // Best effort rollback.
+    }
+  }
+  try {
+    await rm(trashDir, { recursive: true, force: true })
+  } catch {
+    // Best effort cleanup.
+  }
+}
+
+/** Extracts a backup ZIP, accepting only gestor.db and the attachment folders. */
+export async function extractBackupArchive(zipPath: string, destinationDir: string): Promise<void> {
+  const zipFile = await new Promise<yauzl.ZipFile>((resolvePromise, rejectPromise) => {
+    yauzl.open(zipPath, { lazyEntries: true }, (error, openedZipFile) => {
+      if (error) rejectPromise(error)
+      else resolvePromise(openedZipFile)
+    })
+  })
+
+  try {
+    await new Promise<void>((resolvePromise, rejectPromise) => {
+      let settled = false
+      const fail = (error: unknown): void => {
+        if (settled) return
+        settled = true
+        rejectPromise(error instanceof Error ? error : new Error('Erro ao ler o backup.'))
+      }
+
+      zipFile.on('error', fail)
+      zipFile.on('end', () => {
+        if (!settled) {
+          settled = true
+          resolvePromise()
+        }
+      })
+      zipFile.on('entry', (entry: yauzl.Entry) => {
+        void (async (): Promise<void> => {
+          try {
+            const entryPath = validateBackupEntryPath(entry.fileName)
+            if (entryPath === null) {
+              zipFile.readEntry()
+              return
+            }
+            const destinationPath = join(destinationDir, entryPath)
+            await mkdir(dirname(destinationPath), { recursive: true })
+            const readStream = await zipFile.openReadStreamPromise(entry)
+            await new Promise<void>((entryResolve, entryReject) => {
+              const writeStream = createWriteStream(destinationPath)
+              readStream.on('error', entryReject)
+              writeStream.on('error', entryReject)
+              writeStream.on('finish', entryResolve)
+              readStream.pipe(writeStream)
+            })
+            zipFile.readEntry()
+          } catch (error) {
+            fail(error)
+          }
+        })()
+      })
+
+      zipFile.readEntry()
+    })
+  } finally {
+    zipFile.close()
+  }
+}
+
+/**
+ * Validates a ZIP entry path from a backup archive.
+ * Returns the normalized relative path, null for directory entries,
+ * and throws for entries outside gestor.db / attachment folders.
+ */
+export function validateBackupEntryPath(fileName: string): string | null {
+  const normalized = fileName.replace(/\\/g, '/')
+  if (normalized.endsWith('/')) return null
+  if (normalized.startsWith('/') || /^[A-Za-z]:/.test(normalized)) {
+    throw new Error(`Entrada inválida no backup: ${fileName}`)
+  }
+
+  const segments = normalized.split('/')
+  if (segments.some((segment) => segment === '..' || segment === '')) {
+    throw new Error(`Entrada inválida no backup: ${fileName}`)
+  }
+  if (normalized === 'gestor.db') return normalized
+  if (segments[0] === 'project-documents' || segments[0] === 'project-references') {
+    return normalized
+  }
+  throw new Error(`Entrada inesperada no backup: ${fileName}`)
+}
+
+function validateRestoredDatabase(dbPath: string): void {
+  let restoredDatabase: Database.Database | undefined
+  try {
+    restoredDatabase = new Database(dbPath, { readonly: true })
+    const integrity = restoredDatabase
+      .prepare<[], { integrity_check: string }>('PRAGMA integrity_check')
+      .get()
+    if (!integrity || integrity.integrity_check !== 'ok') {
+      throw new Error('A integridade do banco de dados do backup falhou.')
+    }
+    const projectsTable = restoredDatabase
+      .prepare<[], { n: number }>(
+        "SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'projects'"
+      )
+      .get()
+    if (!projectsTable || projectsTable.n === 0) {
+      throw new Error('O banco de dados do backup não contém a tabela de projetos.')
+    }
+  } catch (cause) {
+    if (cause instanceof Error && cause.message.startsWith('O banco de dados do backup')) {
+      throw cause
+    }
+    if (cause instanceof Error && cause.message.startsWith('A integridade')) {
+      throw cause
+    }
+    throw new Error('O arquivo gestor.db do backup é inválido ou está corrompido.', { cause })
+  } finally {
+    restoredDatabase?.close()
+  }
+}
+
+async function fileExists(filePath: string): Promise<boolean> {
+  try {
+    return (await stat(filePath)).isFile()
   } catch {
     return false
   }

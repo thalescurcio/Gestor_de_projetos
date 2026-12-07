@@ -98,7 +98,17 @@ const api: AppApi = {
       }
 
       return project
+    },
+    delete: async (id: number): Promise<void> => {
+      await ipcRenderer.invoke('projects:delete', id)
     }
+  },
+  restoreDatabase: async (): Promise<boolean> => {
+    const restored: unknown = await ipcRenderer.invoke('app:restore-database')
+    if (typeof restored !== 'boolean') {
+      throw new Error('A resposta do IPC app:restore-database tem um formato inválido.')
+    }
+    return restored
   },
   collaborators: {
     list: async (): Promise<Collaborator[]> => {

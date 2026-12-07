@@ -7,8 +7,12 @@ import { formatProjectStatus, formatTimestampBR } from './utils/formatters'
 import type { Project } from '../../shared/project'
 
 function App(): React.JSX.Element {
-  const { projects, isLoading, isSaving, error, createProject, updateProject } = useProjects()
+  const { projects, isLoading, isSaving, error, createProject, updateProject, deleteProject } =
+    useProjects()
   const [isBackingUp, setIsBackingUp] = useState(false)
+  const [isRestoringBackup, setIsRestoringBackup] = useState(false)
+  const [deletingProjectId, setDeletingProjectId] = useState<number | null>(null)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
   const [backupMessage, setBackupMessage] = useState<{
     type: 'success' | 'error'
     text: string
@@ -48,6 +52,46 @@ function App(): React.JSX.Element {
     setActiveWorkspaceTab(tab)
   }
 
+  async function handleRestoreBackup(): Promise<void> {
+    const confirmed = window.confirm(
+      'Restaurar um backup substituirá todos os dados atuais pelos do arquivo selecionado e o aplicativo será reiniciado. Uma cópia de segurança dos dados atuais será mantida. Continuar?'
+    )
+    if (!confirmed) return
+
+    setBackupMessage(null)
+    setIsRestoringBackup(true)
+    try {
+      await window.api.restoreDatabase()
+    } catch (restoreError) {
+      setBackupMessage({
+        type: 'error',
+        text: `Não foi possível restaurar o backup: ${restoreError instanceof Error ? restoreError.message : 'erro desconhecido'}`
+      })
+      setIsRestoringBackup(false)
+    }
+  }
+
+  async function handleDeleteProject(project: Project): Promise<void> {
+    const confirmed = window.confirm(
+      `Excluir o projeto "${project.name}"? Todos os dados e documentos anexados serão removidos permanentemente.`
+    )
+    if (!confirmed) return
+
+    setDeleteError(null)
+    setDeletingProjectId(project.id)
+    try {
+      await deleteProject(project.id)
+    } catch (deleteErrorCause) {
+      setDeleteError(
+        `Não foi possível excluir o projeto: ${
+          deleteErrorCause instanceof Error ? deleteErrorCause.message : 'erro desconhecido'
+        }`
+      )
+    } finally {
+      setDeletingProjectId(null)
+    }
+  }
+
   return (
     <main className="projects-page">
       <GlobalSearch onNavigate={openProjectWorkspace} />
@@ -71,10 +115,18 @@ function App(): React.JSX.Element {
               <button
                 className="secondary-button"
                 type="button"
-                disabled={isBackingUp}
+                disabled={isBackingUp || isRestoringBackup}
                 onClick={() => void handleBackup()}
               >
                 {isBackingUp ? 'Salvando...' : 'Fazer Backup'}
+              </button>
+              <button
+                className="secondary-button"
+                type="button"
+                disabled={isBackingUp || isRestoringBackup}
+                onClick={() => void handleRestoreBackup()}
+              >
+                {isRestoringBackup ? 'Restaurando...' : 'Restaurar backup'}
               </button>
               <span className="project-count" aria-label={`${projects.length} projetos`}>
                 {projects.length}
@@ -98,6 +150,12 @@ function App(): React.JSX.Element {
               role={backupMessage.type === 'error' ? 'alert' : 'status'}
             >
               {backupMessage.text}
+            </p>
+          )}
+
+          {deleteError && (
+            <p className="notice error-notice" role="alert">
+              {deleteError}
             </p>
           )}
 
@@ -157,8 +215,18 @@ function App(): React.JSX.Element {
                                 setProjectToEdit(project)
                                 setIsFormOpen(true)
                               }}
+                              disabled={deletingProjectId === project.id}
                             >
                               Editar
+                            </button>
+                            <button
+                              className="danger-button"
+                              type="button"
+                              aria-label={`Excluir projeto: ${project.name}`}
+                              onClick={() => void handleDeleteProject(project)}
+                              disabled={deletingProjectId === project.id}
+                            >
+                              {deletingProjectId === project.id ? 'Excluindo...' : 'Excluir'}
                             </button>
                           </div>
                         </td>

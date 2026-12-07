@@ -8,6 +8,7 @@ interface UseProjectsResult {
   error: string | null
   createProject: (input: CreateProjectInput) => Promise<void>
   updateProject: (input: UpdateProjectInput) => Promise<void>
+  deleteProject: (id: number) => Promise<void>
 }
 
 export function useProjects(): UseProjectsResult {
@@ -78,5 +79,10 @@ export function useProjects(): UseProjectsResult {
     }
   }
 
-  return { projects, isLoading, isSaving, error, createProject, updateProject }
+  async function deleteProject(id: number): Promise<void> {
+    await window.api.projects.delete(id)
+    setProjects((currentProjects) => currentProjects.filter((project) => project.id !== id))
+  }
+
+  return { projects, isLoading, isSaving, error, createProject, updateProject, deleteProject }
 }

@@ -1,13 +1,20 @@
 import Database from 'better-sqlite3'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const ipcHandlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>())
+const userDataPath = vi.hoisted(() => ({ value: '' }))
 
 vi.mock('electron', () => ({
   ipcMain: {
     handle: (channel: string, handler: (...args: unknown[]) => unknown): void => {
       ipcHandlers.set(channel, handler)
     }
+  },
+  app: {
+    getPath: (): string => userDataPath.value
   }
 }))
 
@@ -81,9 +88,7 @@ const SCHEMA = `
 `
 
 function insertProject(db: Database.Database, name = 'Projeto Teste'): number {
-  const result = db
-    .prepare("INSERT INTO projects (name, status) VALUES (?, 'Ativo')")
-    .run(name)
+  const result = db.prepare("INSERT INTO projects (name, status) VALUES (?, 'Ativo')").run(name)
   return Number(result.lastInsertRowid)
 }
 
@@ -138,7 +143,9 @@ describe('projects:delete', () => {
 
   it('cascades to daily_activities', () => {
     const id = insertProject(db)
-    db.prepare("INSERT INTO daily_activities (project_id, description) VALUES (?, 'Trabalho')").run(id)
+    db.prepare("INSERT INTO daily_activities (project_id, description) VALUES (?, 'Trabalho')").run(
+      id
+    )
 
     deleteProject(db, id)
 
@@ -175,9 +182,9 @@ describe('projects:delete', () => {
 
     deleteProject(db, id)
 
-    expect(
-      db.prepare('SELECT COUNT(*) AS n FROM quotations WHERE project_id = ?').get(id)
-    ).toEqual({ n: 0 })
+    expect(db.prepare('SELECT COUNT(*) AS n FROM quotations WHERE project_id = ?').get(id)).toEqual(
+      { n: 0 }
+    )
   })
 
   it('cascades to project_events', () => {
@@ -197,27 +204,53 @@ describe('projects:delete', () => {
 
     deleteProject(db, id1)
 
-    expect(
-      db.prepare('SELECT name FROM projects WHERE id = ?').get(id2)
-    ).toEqual({ name: 'Projeto B' })
+    expect(db.prepare('SELECT name FROM projects WHERE id = ?').get(id2)).toEqual({
+      name: 'Projeto B'
+    })
   })
 
-  it('ipc handler projects:delete delegates to deleteProject', () => {
+  it('ipc handler projects:delete delegates to deleteProject', async () => {
     const id = insertProject(db)
     const handler = ipcHandlers.get('projects:delete')
     if (!handler) throw new Error('Handler projects:delete não registrado.')
 
-    handler({}, id)
+    await handler({}, id)
 
     expect(db.prepare('SELECT COUNT(*) AS n FROM projects').get()).toEqual({ n: 0 })
   })
 
-  it('ipc handler rejects invalid id', () => {
+  it('ipc handler removes the project attachment folders', async () => {
+    const tempDir = mkdtempSync(join(tmpdir(), 'gestor-delete-project-'))
+    userDataPath.value = tempDir
+    try {
+      const id = insertProject(db)
+      const otherId = insertProject(db, 'Outro projeto')
+      for (const folderName of ['project-documents', 'project-references']) {
+        mkdirSync(join(tempDir, folderName, String(id)), { recursive: true })
+        writeFileSync(join(tempDir, folderName, String(id), 'arquivo.pdf'), 'conteudo')
+        mkdirSync(join(tempDir, folderName, String(otherId)), { recursive: true })
+        writeFileSync(join(tempDir, folderName, String(otherId), 'arquivo.pdf'), 'conteudo')
+      }
+
+      const handler = ipcHandlers.get('projects:delete')
+      if (!handler) throw new Error('Handler projects:delete não registrado.')
+      await handler({}, id)
+
+      expect(existsSync(join(tempDir, 'project-documents', String(id)))).toBe(false)
+      expect(existsSync(join(tempDir, 'project-references', String(id)))).toBe(false)
+      expect(existsSync(join(tempDir, 'project-documents', String(otherId)))).toBe(true)
+      expect(existsSync(join(tempDir, 'project-references', String(otherId)))).toBe(true)
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true })
+    }
+  })
+
+  it('ipc handler rejects invalid id', async () => {
     const handler = ipcHandlers.get('projects:delete')
     if (!handler) throw new Error('Handler projects:delete não registrado.')
 
-    expect(() => handler({}, 'nao-e-numero')).toThrow()
-    expect(() => handler({}, -1)).toThrow()
-    expect(() => handler({}, null)).toThrow()
+    await expect(handler({}, 'nao-e-numero') as Promise<unknown>).rejects.toThrow()
+    await expect(handler({}, -1) as Promise<unknown>).rejects.toThrow()
+    await expect(handler({}, null) as Promise<unknown>).rejects.toThrow()
   })
 })

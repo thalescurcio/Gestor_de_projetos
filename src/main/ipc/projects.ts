@@ -1,5 +1,7 @@
-import { ipcMain } from 'electron'
+import { app, ipcMain } from 'electron'
 import type Database from 'better-sqlite3'
+import { rm } from 'node:fs/promises'
+import { join } from 'node:path'
 import type {
   CreateProjectInput,
   Project,
@@ -93,16 +95,32 @@ export function registerProjectsHandlers(database: Database.Database): void {
     return project
   })
 
-  ipcMain.handle('projects:delete', (_event, value: unknown): void => {
+  ipcMain.handle('projects:delete', async (_event, value: unknown): Promise<void> => {
     const id = requireId(value, 'projeto')
     deleteProject(database, id)
+    await deleteProjectAttachmentFolders(id, app.getPath('userData'))
   })
 }
 
+/** Removes stored attachment folders of a deleted project (best-effort). */
+export async function deleteProjectAttachmentFolders(
+  projectId: number,
+  userDataPath: string
+): Promise<void> {
+  for (const folderName of ['project-documents', 'project-references']) {
+    try {
+      await rm(join(userDataPath, folderName, String(projectId)), {
+        recursive: true,
+        force: true
+      })
+    } catch {
+      // Project record is already deleted — orphaned files are harmless leftovers.
+    }
+  }
+}
+
 export function deleteProject(database: Database.Database, id: number): void {
-  const result = database
-    .prepare<[number]>('DELETE FROM projects WHERE id = ?')
-    .run(id)
+  const result = database.prepare<[number]>('DELETE FROM projects WHERE id = ?').run(id)
   if (result.changes === 0) {
     throw new Error('O projeto não foi encontrado.')
   }

@@ -33,7 +33,9 @@ export interface AppApi {
     list: () => Promise<Project[]>
     create: (input: CreateProjectInput) => Promise<Project>
     update: (input: UpdateProjectInput) => Promise<Project>
+    delete: (id: number) => Promise<void>
   }
+  restoreDatabase: () => Promise<boolean>
   collaborators: {
     list: () => Promise<Collaborator[]>
     create: (input: CreateCollaboratorInput) => Promise<Collaborator>

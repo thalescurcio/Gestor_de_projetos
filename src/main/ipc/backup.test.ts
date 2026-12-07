@@ -1,5 +1,13 @@
 import Database from 'better-sqlite3'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -33,7 +41,12 @@ vi.mock('electron', () => ({
   }
 }))
 
-import { registerBackupHandlers } from './backup'
+import {
+  createBackupArchive,
+  registerBackupHandlers,
+  restoreBackupArchive,
+  validateBackupEntryPath
+} from './backup'
 
 function readZipEntryNames(zipBuffer: Buffer): string[] {
   const names: string[] = []
@@ -131,5 +144,93 @@ describe('app:backup-database ZIP handler', () => {
 
     dialogResult.value = { canceled: false, filePath: join(tempDir, 'gestor.db') }
     await expect(getBackupHandler()({})).rejects.toThrow()
+  })
+})
+
+describe('restoreBackupArchive', () => {
+  function createDatabaseAt(filePath: string, projectName: string): Database.Database {
+    const database = new Database(filePath)
+    database.exec('CREATE TABLE projects (id INTEGER PRIMARY KEY, name TEXT NOT NULL);')
+    database.prepare('INSERT INTO projects (name) VALUES (?)').run(projectName)
+    return database
+  }
+
+  it('restores the database and attachment folders from a backup ZIP', async () => {
+    const rootDir = mkdtempSync(join(tmpdir(), 'gestor-restore-test-'))
+    try {
+      const sourceDir = join(rootDir, 'source')
+      mkdirSync(join(sourceDir, 'project-documents', '1'), { recursive: true })
+      writeFileSync(join(sourceDir, 'project-documents', '1', 'nota.pdf'), '%PDF-nova')
+      const sourceDatabase = createDatabaseAt(join(sourceDir, 'gestor.db'), 'Projeto do Backup')
+      const zipPath = join(rootDir, 'backup.zip')
+      await createBackupArchive(sourceDatabase, sourceDir, zipPath)
+      sourceDatabase.close()
+
+      const targetDir = join(rootDir, 'target')
+      mkdirSync(join(targetDir, 'project-documents', '1'), { recursive: true })
+      writeFileSync(join(targetDir, 'project-documents', '1', 'velho.pdf'), '%PDF-velha')
+      const targetDatabase = createDatabaseAt(join(targetDir, 'gestor.db'), 'Projeto Atual')
+
+      let restarted = false
+      await restoreBackupArchive(targetDatabase, targetDir, zipPath, () => {
+        restarted = true
+      })
+
+      expect(restarted).toBe(true)
+      expect(() => targetDatabase.prepare('SELECT 1')).toThrow()
+
+      const restoredDatabase = new Database(join(targetDir, 'gestor.db'), { readonly: true })
+      const names = restoredDatabase
+        .prepare<[], { name: string }>('SELECT name FROM projects')
+        .all()
+        .map((row) => row.name)
+      restoredDatabase.close()
+      expect(names).toEqual(['Projeto do Backup'])
+
+      expect(existsSync(join(targetDir, 'project-documents', '1', 'nota.pdf'))).toBe(true)
+      expect(existsSync(join(targetDir, 'project-documents', '1', 'velho.pdf'))).toBe(false)
+      expect(readdirSync(targetDir).some((name) => name.startsWith('gestor-before-restore-'))).toBe(
+        true
+      )
+    } finally {
+      rmSync(rootDir, { recursive: true, force: true })
+    }
+  })
+
+  it('rejects an invalid archive without closing the current database', async () => {
+    const rootDir = mkdtempSync(join(tmpdir(), 'gestor-restore-invalid-'))
+    const targetDatabase = createDatabaseAt(join(rootDir, 'gestor.db'), 'Projeto Atual')
+    try {
+      const invalidZipPath = join(rootDir, 'nao-e-zip.zip')
+      writeFileSync(invalidZipPath, 'isto nao eh um zip')
+
+      await expect(
+        restoreBackupArchive(targetDatabase, rootDir, invalidZipPath, () => undefined)
+      ).rejects.toThrow()
+
+      const count = targetDatabase
+        .prepare<[], { n: number }>('SELECT COUNT(*) AS n FROM projects')
+        .get()
+      expect(count?.n).toBe(1)
+    } finally {
+      try {
+        targetDatabase.close()
+      } catch {
+        // Already closed by a successful restore swap.
+      }
+      rmSync(rootDir, { recursive: true, force: true })
+    }
+  })
+
+  it('validates backup entry paths', () => {
+    expect(validateBackupEntryPath('gestor.db')).toBe('gestor.db')
+    expect(validateBackupEntryPath('project-documents/1/nota.pdf')).toBe(
+      'project-documents/1/nota.pdf'
+    )
+    expect(validateBackupEntryPath('project-references/')).toBeNull()
+    expect(() => validateBackupEntryPath('../evil.txt')).toThrow()
+    expect(() => validateBackupEntryPath('project-documents/../../evil.txt')).toThrow()
+    expect(() => validateBackupEntryPath('outra-pasta/arquivo.txt')).toThrow()
+    expect(() => validateBackupEntryPath('/absoluto.txt')).toThrow()
   })
 })
