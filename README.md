@@ -3,26 +3,32 @@
 Sistema desktop de gestão de projetos, controle financeiro e cotações.
 
 ## Funcionalidades
+
 - Cadastro e acompanhamento de projetos, colaboradores e atividades.
 - Controle de horas, pagamentos, despesas e documentos.
 - Cotações de produtos e frete.
 - Dashboard, agenda, checklist burocrático e relatórios em PDF.
 
 ## Configuração da IDE
+
 - [VSCode](https://code.visualstudio.com/) + [ESLint](https://marketplace.visualstudio.com/items?itemName=dbaeumer.vscode-eslint) + [Prettier](https://marketplace.visualstudio.com/items?itemName=esbenp.prettier-vscode)
 
 ## Instalação
+
 ```bash
 npm install
 ```
 
 ## Desenvolvimento
+
 ```bash
 npm run dev
 ```
 
 ## Testes
+
 Execute os testes automatizados com:
+
 ```bash
 npm run test
 ```
@@ -43,6 +49,7 @@ Não compartilhe nem versione arquivos `.env`; credenciais expostas devem ser re
 substituídas.
 
 ## Build
+
 ```bash
 # Windows
 npm run build:win

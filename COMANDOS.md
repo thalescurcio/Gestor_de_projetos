@@ -3,7 +3,9 @@
 Este documento contém os comandos essenciais para o desenvolvimento diário do projeto.
 
 ## 1. Rodar o Programa (Desenvolvimento)
+
 Sempre que quiser abrir a janela do aplicativo para testar as mudanças:
+
 ```bash
 npm run dev
 
@@ -44,3 +46,4 @@ npm run test
 
 # Gerar o instalador final do Windows:
 npm run build
+```

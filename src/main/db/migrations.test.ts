@@ -83,9 +83,7 @@ describe('migration 011 — bureaucratic_steps', () => {
   it('bureaucratic_steps table has all required columns', () => {
     db.exec(sql('011_rename_bureaucratic.sql'))
 
-    const cols = db
-      .prepare("PRAGMA table_info('bureaucratic_steps')")
-      .all() as { name: string }[]
+    const cols = db.prepare("PRAGMA table_info('bureaucratic_steps')").all() as { name: string }[]
     const names = cols.map((c) => c.name)
 
     expect(names).toContain('id')
@@ -171,16 +169,14 @@ describe('migration 011 — bureaucratic_steps', () => {
     const projectId = Number(
       db.prepare('SELECT id FROM projects ORDER BY id DESC LIMIT 1').pluck().get()
     )
-    db.prepare(
-      "INSERT INTO bureaucratic_steps (project_id, title) VALUES (?, 'Passo 1')"
-    ).run(projectId)
+    db.prepare("INSERT INTO bureaucratic_steps (project_id, title) VALUES (?, 'Passo 1')").run(
+      projectId
+    )
 
     db.prepare('DELETE FROM projects WHERE id = ?').run(projectId)
 
     expect(
-      db
-        .prepare('SELECT COUNT(*) AS n FROM bureaucratic_steps WHERE project_id = ?')
-        .get(projectId)
+      db.prepare('SELECT COUNT(*) AS n FROM bureaucratic_steps WHERE project_id = ?').get(projectId)
     ).toEqual({ n: 0 })
   })
 
@@ -188,9 +184,7 @@ describe('migration 011 — bureaucratic_steps', () => {
     // No rows in gerenciador1 — migration should still succeed
     expect(() => db.exec(sql('011_rename_bureaucratic.sql'))).not.toThrow()
 
-    expect(
-      db.prepare('SELECT COUNT(*) AS n FROM bureaucratic_steps').get()
-    ).toEqual({ n: 0 })
+    expect(db.prepare('SELECT COUNT(*) AS n FROM bureaucratic_steps').get()).toEqual({ n: 0 })
   })
 })
 
@@ -279,14 +273,8 @@ describe('migration 012 — normalize project status', () => {
 
     db.exec(sql('012_normalize_project_status.sql'))
 
-    expect(
-      db.prepare('SELECT id FROM projects WHERE id = 10').get()
-    ).not.toBeNull()
-    expect(
-      db.prepare('SELECT id FROM projects WHERE id = 20').get()
-    ).not.toBeNull()
-    expect(
-      db.prepare('SELECT COUNT(*) AS n FROM projects').get()
-    ).toEqual({ n: 2 })
+    expect(db.prepare('SELECT id FROM projects WHERE id = 10').get()).not.toBeNull()
+    expect(db.prepare('SELECT id FROM projects WHERE id = 20').get()).not.toBeNull()
+    expect(db.prepare('SELECT COUNT(*) AS n FROM projects').get()).toEqual({ n: 2 })
   })
 })

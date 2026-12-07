@@ -348,7 +348,9 @@ const api: AppApi = {
         }
         return ref as ProjectReference
       },
-      uploadDocument: async (input: CreateProjectReferenceDocumentInput): Promise<ProjectReference | null> => {
+      uploadDocument: async (
+        input: CreateProjectReferenceDocumentInput
+      ): Promise<ProjectReference | null> => {
         const ref: unknown = await ipcRenderer.invoke('references:upload-document', input)
         if (ref === null) return null
         if (!isProjectReference(ref)) {
@@ -356,7 +358,9 @@ const api: AppApi = {
         }
         return ref as ProjectReference
       },
-      attachDocument: async (input: AttachProjectReferenceDocumentInput): Promise<ProjectReference> => {
+      attachDocument: async (
+        input: AttachProjectReferenceDocumentInput
+      ): Promise<ProjectReference> => {
         const ref: unknown = await ipcRenderer.invoke('references:attach-document', input)
         if (!isProjectReference(ref)) {
           throw new Error('A resposta do IPC references:attach-document é inválida.')
@@ -702,7 +706,6 @@ function isArrayOf<T>(value: unknown, isItem: (item: unknown) => item is T): val
   return Array.isArray(value) && value.every(isItem)
 }
 
-
 function isProjectReference(value: unknown): value is ProjectReference {
   if (typeof value !== 'object' || value === null) return false
   const r = value as Record<string, unknown>
@@ -714,7 +717,8 @@ function isProjectReference(value: unknown): value is ProjectReference {
     (r.url === null || typeof r.url === 'string') &&
     (r.original_name === null || typeof r.original_name === 'string') &&
     (r.mime_type === null || typeof r.mime_type === 'string') &&
-    (r.file_size === null || (typeof r.file_size === 'number' && Number.isSafeInteger(r.file_size) && r.file_size >= 0)) &&
+    (r.file_size === null ||
+      (typeof r.file_size === 'number' && Number.isSafeInteger(r.file_size) && r.file_size >= 0)) &&
     typeof r.created_at === 'string'
   )
 }

@@ -1,14 +1,16 @@
 # Relatório completo do projeto — Gestor de Projetos
+
 ## Leitura integral do código + análise aprofundada da **função de cálculo de frete**
 
 > **Destino:** envio a uma IA externa (DeepSeek) para orientar os **próximos passos**,
 > com foco especial na função de **cálculo de frete**.
 > **Gerado em:** 2026-12-03 · **Branch:** `master` · **Projeto:** `gestor-projetos` v1.0.0.
 > **Método:** leitura de **todos** os arquivos-fonte do repositório (rastreamento via `git ls-files`
-> + verificação no disco), inspeção de migrações SQL, preload, IPC, renderer, tipos compartilhados,
-> configs e documentação; execução de `npm run typecheck` e `npm run lint`; inspeção do `git diff`
-> das alterações não commitadas. **Nenhum segredo é incluído** (ver §9.4).
-> **Idioma:** português (BR). Identificadores de código permanecem em inglês, como no projeto.
+>
+> - verificação no disco), inspeção de migrações SQL, preload, IPC, renderer, tipos compartilhados,
+>   configs e documentação; execução de `npm run typecheck` e `npm run lint`; inspeção do `git diff`
+>   das alterações não commitadas. **Nenhum segredo é incluído** (ver §9.4).
+>   **Idioma:** português (BR). Identificadores de código permanecem em inglês, como no projeto.
 
 ---
 
@@ -64,7 +66,7 @@
   - Auth `Authorization: Bearer ${MELHOR_ENVIO_TOKEN}`; `Accept`/`Content-Type: application/json`;
     `User-Agent: GestorDeProjetos/1.0`; `timeout: 20000`.
   - Corpo: `from.postal_code`, `to.postal_code` (CEP só dígitos), `products: [{ id:'quotation',
-    width, height, length, weight, insurance_value: product_price, quantity: 1 }]`
+width, height, length, weight, insurance_value: product_price, quantity: 1 }]`
     (dimensões **cm**, peso **kg**, seguro = **preço do produto**, **um único pacote**).
   - Entrada validada: CEP `/^\d{5}-?\d{3}$/`; `product_price >= 0`; **width/height/length/weight > 0**;
     números finitos. Saída mapeada e **ordenada por preço ascendente**; opções inválidas descartadas;
@@ -87,6 +89,7 @@ peças com cálculo de frete**. UI em **português do Brasil**; código/variáve
 **inglês**; tabelas/colunas em **inglês snake_case**.
 
 **Regras (`AGENTS.md`):**
+
 1. **Toda comunicação com o banco de dados passa por IPC.** O renderer **nunca** acessa SQLite.
 2. **Nunca usar `any`** no TypeScript. Preferir `unknown` + validação.
 3. **Estrutura:** `src/main/` (Electron + banco + IPC), `src/preload/` (bridge segura),
@@ -192,64 +195,69 @@ Reuniões / Diário / Despesas / Cotações de Peças** + estado `expenseDraft`.
 > gerados/`.git`/`node_modules`/`out`/`.codex_pessoal` listados em [Apêndice B](#apêndice-b--exclusões-e-o-que-não-foi-lido).
 
 ### 5.1 Processo principal (`src/main`)
-| Arquivo | Linhas | Função |
-|---|---:|---|
-| `src/main/index.ts` | 81 | Bootstrap Electron; dotenv; DB; registra handlers; `ping`; janela; `before-quit`. |
-| `src/main/db/database.ts` | 45 | `initializeDatabase()`; better-sqlite3; `foreign_keys`; `schema_migrations`; migrações `?raw`. |
-| `src/main/db/migrations/001_init.sql` | 8 | `projects`. |
-| `src/main/db/migrations/002_collaborators.sql` | 8 | `collaborators`. |
-| `src/main/db/migrations/003_project_workspace.sql` | 59 | `project_collaborators`, `meeting_reports`, `daily_activities`, `project_documents`, `project_expenses` + índices. |
-| `src/main/db/migrations/004_collaborator_tasks.sql` | 14 | `collaborator_tasks` + índice. |
-| `src/main/db/migrations/005_quotations.sql` | 15 | `quotations` + índice. **(frete: `shipping_cost`, `total_cost`)** |
-| `src/main/ipc/projects.ts` | 98 | `projects:list/create/update`. |
-| `src/main/ipc/collaborators.ts` | 134 | `collaborators:list/create/update`; `createCollaboratorRecord`. |
-| `src/main/ipc/project-workspace.ts` | 521 | equipe/reuniões/atividades/despesas/tarefas. |
-| `src/main/ipc/project-documents.ts` | 202 | `project-documents:list/upload/open`; storage seguro; MIME. |
-| `src/main/ipc/quotations.ts` | 162 | `quotations:*`; **`quotations:shipping`**; **validação de frete**; `roundCurrency`. |
-| `src/main/services/melhor-envio.ts` | 114 | **`calculateShippingRates()` — CÁLCULO DE FRETE**; `toShippingOption`; `normalizeCep`. |
-| `src/main/services/serpapi.ts` | 133 | `searchProducts()` Google Shopping; `parsePrice`; `sanitizeError`. |
+
+| Arquivo                                             | Linhas | Função                                                                                                             |
+| --------------------------------------------------- | -----: | ------------------------------------------------------------------------------------------------------------------ |
+| `src/main/index.ts`                                 |     81 | Bootstrap Electron; dotenv; DB; registra handlers; `ping`; janela; `before-quit`.                                  |
+| `src/main/db/database.ts`                           |     45 | `initializeDatabase()`; better-sqlite3; `foreign_keys`; `schema_migrations`; migrações `?raw`.                     |
+| `src/main/db/migrations/001_init.sql`               |      8 | `projects`.                                                                                                        |
+| `src/main/db/migrations/002_collaborators.sql`      |      8 | `collaborators`.                                                                                                   |
+| `src/main/db/migrations/003_project_workspace.sql`  |     59 | `project_collaborators`, `meeting_reports`, `daily_activities`, `project_documents`, `project_expenses` + índices. |
+| `src/main/db/migrations/004_collaborator_tasks.sql` |     14 | `collaborator_tasks` + índice.                                                                                     |
+| `src/main/db/migrations/005_quotations.sql`         |     15 | `quotations` + índice. **(frete: `shipping_cost`, `total_cost`)**                                                  |
+| `src/main/ipc/projects.ts`                          |     98 | `projects:list/create/update`.                                                                                     |
+| `src/main/ipc/collaborators.ts`                     |    134 | `collaborators:list/create/update`; `createCollaboratorRecord`.                                                    |
+| `src/main/ipc/project-workspace.ts`                 |    521 | equipe/reuniões/atividades/despesas/tarefas.                                                                       |
+| `src/main/ipc/project-documents.ts`                 |    202 | `project-documents:list/upload/open`; storage seguro; MIME.                                                        |
+| `src/main/ipc/quotations.ts`                        |    162 | `quotations:*`; **`quotations:shipping`**; **validação de frete**; `roundCurrency`.                                |
+| `src/main/services/melhor-envio.ts`                 |    114 | **`calculateShippingRates()` — CÁLCULO DE FRETE**; `toShippingOption`; `normalizeCep`.                             |
+| `src/main/services/serpapi.ts`                      |    133 | `searchProducts()` Google Shopping; `parsePrice`; `sanitizeError`.                                                 |
 
 ### 5.2 Preload (`src/preload`)
-| Arquivo | Linhas | Função |
-|---|---:|---|
-| `src/preload/index.ts` | 446 | `window.api`; `calculateShipping`; `isShippingOption`; type-guards; `contextBridge`. |
-| `src/preload/index.d.ts` | 8 | `Window.api: AppApi`. |
+
+| Arquivo                  | Linhas | Função                                                                               |
+| ------------------------ | -----: | ------------------------------------------------------------------------------------ |
+| `src/preload/index.ts`   |    446 | `window.api`; `calculateShipping`; `isShippingOption`; type-guards; `contextBridge`. |
+| `src/preload/index.d.ts` |      8 | `Window.api: AppApi`.                                                                |
 
 ### 5.3 Tipos compartilhados (`src/shared`)
-| Arquivo | Linhas | Função |
-|---|---:|---|
-| `src/shared/quotation.ts` | 56 | `ProductSearchResult`, **`ShippingRequest`, `ShippingOption`**, `Quotation`, `CreateQuotationInput`, `DeleteQuotationInput`, `QuotationsApi`. |
-| `src/shared/project.ts` | 34 | `Project`, `ProjectStatus`, `CreateProjectInput`, `UpdateProjectInput`, `AppApi`. |
-| `src/shared/project-workspace.ts` | 144 | `ProjectCollaborator`, `MeetingReport`, `DailyActivity`, `ProjectDocument`, `ProjectExpense`, `CollaboratorTask`, `ProjectWorkspaceApi`. |
-| `src/shared/collaborator.ts` | 18 | `Collaborator`, `CreateCollaboratorInput`, `UpdateCollaboratorInput`. |
+
+| Arquivo                           | Linhas | Função                                                                                                                                        |
+| --------------------------------- | -----: | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/shared/quotation.ts`         |     56 | `ProductSearchResult`, **`ShippingRequest`, `ShippingOption`**, `Quotation`, `CreateQuotationInput`, `DeleteQuotationInput`, `QuotationsApi`. |
+| `src/shared/project.ts`           |     34 | `Project`, `ProjectStatus`, `CreateProjectInput`, `UpdateProjectInput`, `AppApi`.                                                             |
+| `src/shared/project-workspace.ts` |    144 | `ProjectCollaborator`, `MeetingReport`, `DailyActivity`, `ProjectDocument`, `ProjectExpense`, `CollaboratorTask`, `ProjectWorkspaceApi`.      |
+| `src/shared/collaborator.ts`      |     18 | `Collaborator`, `CreateCollaboratorInput`, `UpdateCollaboratorInput`.                                                                         |
 
 ### 5.4 Renderer (`src/renderer`)
-| Arquivo | Linhas | Função |
-|---|---:|---|
-| `src/renderer/index.html` | 16 | Shell; CSP; `#root`. |
-| `src/renderer/src/main.tsx` | 9 | `createRoot(...).render(<StrictMode><App/></StrictMode>)`. |
-| `src/renderer/src/App.tsx` | 121 | Lista projetos; `ProjectFormDialog`; `ProjectWorkspace`. |
-| `src/renderer/src/env.d.ts` | 1 | `/// <reference types="vite/client" />`. |
-| `src/renderer/src/components/ProjectWorkspace.tsx` | 129 | Abas; `expenseDraft`; `PartQuotationsTab`. |
-| `src/renderer/src/components/ProjectFormDialog.tsx` | 173 | CRUD projeto (`<dialog>`). |
-| `src/renderer/src/components/CollaboratorFormDialog.tsx` | 175 | CRUD colaborador. |
-| `src/renderer/src/components/CollaboratorsPage.tsx` | 113 | Página colaboradores (**não usada**). |
-| `src/renderer/src/components/Versions.tsx` | 12 | Versões Electron/Chromium/Node (**não usada**). |
-| `src/renderer/src/components/project-workspace/PartQuotationsTab.tsx` | 534 | **Cotações de Peças + CÁLCULO DE FRETE + salvar + rascunho de despesa.** |
-| `src/renderer/src/components/project-workspace/ProjectExpensesTab.tsx` | 280 | Despesas; rascunho de cotação. |
-| `src/renderer/src/components/project-workspace/ProjectTeamTab.tsx` | 220 | Equipe. |
-| `src/renderer/src/components/project-workspace/DailyLogTab.tsx` | 339 | Diário + documentos. |
-| `src/renderer/src/components/project-workspace/MeetingReportsTab.tsx` | 171 | Reuniões. |
-| `src/renderer/src/components/project-workspace/CollaboratorProjectArea.tsx` | 361 | Área por colaborador. |
-| `src/renderer/src/hooks/useProjects.ts` | 74 | hook projetos. |
-| `src/renderer/src/hooks/useCollaborators.ts` | 88 | hook colaboradores. |
-| `src/renderer/src/hooks/useProjectWorkspace.ts` | 295 | hook workspace. |
-| `src/renderer/src/assets/main.css` | ~1100 | CSS app (incl. estilos `.quotation-*`, frete). |
-| `src/renderer/src/assets/base.css` | 58 | CSS base. |
-| `src/renderer/src/assets/electron.svg` | 10 | asset. |
-| `src/renderer/src/assets/wavy-lines.svg` | 25 | asset. |
+
+| Arquivo                                                                     | Linhas | Função                                                                   |
+| --------------------------------------------------------------------------- | -----: | ------------------------------------------------------------------------ |
+| `src/renderer/index.html`                                                   |     16 | Shell; CSP; `#root`.                                                     |
+| `src/renderer/src/main.tsx`                                                 |      9 | `createRoot(...).render(<StrictMode><App/></StrictMode>)`.               |
+| `src/renderer/src/App.tsx`                                                  |    121 | Lista projetos; `ProjectFormDialog`; `ProjectWorkspace`.                 |
+| `src/renderer/src/env.d.ts`                                                 |      1 | `/// <reference types="vite/client" />`.                                 |
+| `src/renderer/src/components/ProjectWorkspace.tsx`                          |    129 | Abas; `expenseDraft`; `PartQuotationsTab`.                               |
+| `src/renderer/src/components/ProjectFormDialog.tsx`                         |    173 | CRUD projeto (`<dialog>`).                                               |
+| `src/renderer/src/components/CollaboratorFormDialog.tsx`                    |    175 | CRUD colaborador.                                                        |
+| `src/renderer/src/components/CollaboratorsPage.tsx`                         |    113 | Página colaboradores (**não usada**).                                    |
+| `src/renderer/src/components/Versions.tsx`                                  |     12 | Versões Electron/Chromium/Node (**não usada**).                          |
+| `src/renderer/src/components/project-workspace/PartQuotationsTab.tsx`       |    534 | **Cotações de Peças + CÁLCULO DE FRETE + salvar + rascunho de despesa.** |
+| `src/renderer/src/components/project-workspace/ProjectExpensesTab.tsx`      |    280 | Despesas; rascunho de cotação.                                           |
+| `src/renderer/src/components/project-workspace/ProjectTeamTab.tsx`          |    220 | Equipe.                                                                  |
+| `src/renderer/src/components/project-workspace/DailyLogTab.tsx`             |    339 | Diário + documentos.                                                     |
+| `src/renderer/src/components/project-workspace/MeetingReportsTab.tsx`       |    171 | Reuniões.                                                                |
+| `src/renderer/src/components/project-workspace/CollaboratorProjectArea.tsx` |    361 | Área por colaborador.                                                    |
+| `src/renderer/src/hooks/useProjects.ts`                                     |     74 | hook projetos.                                                           |
+| `src/renderer/src/hooks/useCollaborators.ts`                                |     88 | hook colaboradores.                                                      |
+| `src/renderer/src/hooks/useProjectWorkspace.ts`                             |    295 | hook workspace.                                                          |
+| `src/renderer/src/assets/main.css`                                          |  ~1100 | CSS app (incl. estilos `.quotation-*`, frete).                           |
+| `src/renderer/src/assets/base.css`                                          |     58 | CSS base.                                                                |
+| `src/renderer/src/assets/electron.svg`                                      |     10 | asset.                                                                   |
+| `src/renderer/src/assets/wavy-lines.svg`                                    |     25 | asset.                                                                   |
 
 ### 5.5 Raiz / config / docs
+
 `.env.example`, `.gitignore`, `.editorconfig`, `.prettierrc.yaml`, `.prettierignore`, `package.json`,
 `package-lock.json`, `electron.vite.config.ts`, `electron-builder.yml`, `eslint.config.mjs`,
 `tsconfig.json`, `tsconfig.node.json`, `tsconfig.web.json`, `README.md`, `COMANDOS.md`, `AGENTS.md`,
@@ -276,21 +284,23 @@ dinheiro (sem centavos inteiros; arredondamento na aplicação `roundCurrency`).
 CHECK(0,1)`. (Campo `default_hourly_rate` existe; **nenhuma lógica de frete/pagamento** o usa.)
 
 **`003_project_workspace.sql`:**
+
 - `project_collaborators(project_id, collaborator_id, assigned_at, PK(project_id,collaborator_id))`
   FKs CASCADE.
 - `meeting_reports(id, project_id, meeting_date, title, report, created_at, updated_at)`.
 - `daily_activities(id, project_id, collaborator_id NULL→SET NULL, activity_date, description, ...)`.
 - `project_documents(id, project_id, collaborator_id NULL→SET NULL, daily_activity_id NULL→SET NULL,
-  original_name, storage_path UNIQUE, mime_type, file_size CHECK(>=0), uploaded_at)`.
+original_name, storage_path UNIQUE, mime_type, file_size CHECK(>=0), uploaded_at)`.
 - `project_expenses(id, project_id, expense_date, expense_type CHECK('supply','third_party'),
-  description, justification, amount REAL CHECK(>=0), third_party_name NULL, created_at, updated_at)`.
+description, justification, amount REAL CHECK(>=0), third_party_name NULL, created_at, updated_at)`.
   **Frete pode virar `expense_type='supply'`** no app, mas no banco **não há tipo 'frete'**.
 
 **`004_collaborator_tasks.sql` — `collaborator_tasks`:** `id, project_id, collaborator_id,
 title, description, due_date, status CHECK('pending','in_progress','completed'), created_at,
 updated_at`.
 
-**`005_quotations.sql` — `quotations`** *(relevante para frete)*:
+**`005_quotations.sql` — `quotations`** _(relevante para frete)_:
+
 ```sql
 CREATE TABLE quotations (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -307,6 +317,7 @@ CREATE TABLE quotations (
 );
 CREATE INDEX idx_quotations_project_created ON quotations (project_id, created_at DESC);
 ```
+
 **Não persistidos** (apenas trânsito): `origin_cep`, `package_*`, peso, dimensões, `insurance_value`,
 `service_id`, `service_name`, `carrier`, `delivery_days`, opções alternativas, `delivery_range`,
 `custom_price`, token, ambiente sandbox/production, data/hora da cotação da API, etc.
@@ -330,7 +341,7 @@ Pré-formato `canal` → handler (main) → bridge preload. Payloads `unknown` +
 `collaborator-tasks:list/create/update` → `tasks.*`.
 **quotations:**
 `quotations:list`; `quotations:create`; `quotations:delete`; `quotations:search` (SerpApi);
-**`quotations:shipping`** *(CÁLCULO DE FRETE)*; → `window.api.quotations.*`.
+**`quotations:shipping`** _(CÁLCULO DE FRETE)_; → `window.api.quotations.*`.
 **`window.api.quotations.calculateShipping(input)`** → `ipcRenderer.invoke('quotations:shipping',
 input)` → valida retorno com `isArrayOf(options, isShippingOption)`.
 **Outros:** `ipcMain.on('ping')`. `electronAPI` exposta como `window.electron`.
@@ -352,7 +363,7 @@ cálculo offline.
 - **Serviço (main):** `calculateShippingRates(input: ShippingRequest): Promise<ShippingOption[]>`
   — `src/main/services/melhor-envio.ts` (linhas 4–73; helpers 75–128).
 - **IPC (main):** `ipcMain.handle('quotations:shipping', (_event, value: unknown) => {
-  const input = validateShippingRequest(value); return calculateShippingRates(input) })`
+const input = validateShippingRequest(value); return calculateShippingRates(input) })`
   — `src/main/ipc/quotations.ts` (linhas 74–77; `validateShippingRequest` 107–120;
   `requireCep` 160–165; `requireAmount` 146–151; `requirePositiveNumber` 153–158;
   `roundCurrency` 179–181; `normalizeCep` 183–185).
@@ -367,12 +378,13 @@ cálculo offline.
 ### 8.2 Contrato de dados
 
 **Entrada `ShippingRequest`** (`src/shared/quotation.ts` L9–17):
+
 ```ts
 interface ShippingRequest {
-  origin_cep: string        // CEP remetente; /^\d{5}-?\d{3}$/; normalizado p/ só dígitos
-  delivery_cep: string      // CEP destinatário; /^\d{5}-?\d{3}$/; normalizado p/ só dígitos
-  product_price: number     // preço do produto (R$); >= 0; usado como insurance_value
-  package_width_cm: number  // largura da embalagem em cm; > 0
+  origin_cep: string // CEP remetente; /^\d{5}-?\d{3}$/; normalizado p/ só dígitos
+  delivery_cep: string // CEP destinatário; /^\d{5}-?\d{3}$/; normalizado p/ só dígitos
+  product_price: number // preço do produto (R$); >= 0; usado como insurance_value
+  package_width_cm: number // largura da embalagem em cm; > 0
   package_height_cm: number // altura da embalagem em cm; > 0
   package_length_cm: number // comprimento da embalagem em cm; > 0
   package_weight_kg: number // peso da embalagem em kg; > 0
@@ -380,12 +392,13 @@ interface ShippingRequest {
 ```
 
 **Saída `ShippingOption[]`** (`src/shared/quotation.ts` L19–25), **ordenada por `price` asc**:
+
 ```ts
 interface ShippingOption {
-  service_id: number        // id do serviço na transportadora; inteiro seguro > 0
-  service_name: string      // nome do serviço (ex.: PAC, SEDEX)
-  carrier: string           // nome da transportadora (company.name); fallback 'Transportadora'
-  price: number             // preço do frete (R$); custom_price ?? price; >= 0
+  service_id: number // id do serviço na transportadora; inteiro seguro > 0
+  service_name: string // nome do serviço (ex.: PAC, SEDEX)
+  carrier: string // nome da transportadora (company.name); fallback 'Transportadora'
+  price: number // preço do frete (R$); custom_price ?? price; >= 0
   delivery_days: number | null // prazo em dias úteis; inteiro >=0; senão null
 }
 ```
@@ -393,6 +406,7 @@ interface ShippingOption {
 ### 8.3 Validação de entrada (main, antes da API)
 
 `validateShippingRequest(value: unknown)` (`quotations.ts` L107–120) recebe `unknown`:
+
 - `asRecord` → objeto não-nulo, senão `Os dados para cálculo do frete são inválidos.`
 - **`origin_cep`/`delivery_cep`:** `requireCep` — string; `/^\d{5}-?\d{3}$/` após `trim`;
   senão `Informe um CEP válido com 8 dígitos.` (**não valida existência real nem UF**; aceita hífen).
@@ -420,6 +434,7 @@ interface ShippingOption {
 ### 8.5 Chamada externa à API Melhor Envio
 
 **Credenciais/ambiente:**
+
 - `token = process.env.MELHOR_ENVIO_TOKEN?.trim()`; se vazio →
   `Configure MELHOR_ENVIO_TOKEN no arquivo .env para calcular o frete.`
 - `environment = process.env.MELHOR_ENVIO_ENV?.trim() || 'sandbox'`;
@@ -433,8 +448,10 @@ interface ShippingOption {
   `MELHOR_ENVIO_ENV` definidos; valores NÃO foram lidos nem incluídos.**
 
 **Requisição:** `axios.post<unknown>(`${baseUrl}/me/shipment/calculate`, body, config)`.
+
 - `baseUrl` + endpoint **`/me/shipment/calculate`** (Melhor Envio **API v2**; rota autenticada `/me`).
 - **body:**
+
 ```json
 {
   "from": { "postal_code": "<origin_cep só dígitos>" },
@@ -450,8 +467,10 @@ interface ShippingOption {
   }]
 }
 ```
-  **Um único pacote; `quantity:1`; sem `id` real do produto; sem `price`/`cost`; sem `dimensions`
-  agregadas; sem `weight` mínimo; sem `insurance_value` separado do preço.**
+
+**Um único pacote; `quantity:1`; sem `id` real do produto; sem `price`/`cost`; sem `dimensions`
+agregadas; sem `weight` mínimo; sem `insurance_value` separado do preço.**
+
 - **headers:** `Accept: application/json`, `Authorization: Bearer <token>`,
   `Content-Type: application/json`, `User-Agent: GestorDeProjetos/1.0`.
 - **timeout:** `20000` ms. **Sem retry. Sem cache. Sem throttle/rate-limit. Sem idempotency.**
@@ -467,8 +486,8 @@ interface ShippingOption {
   - `serviceName = getNonEmptyString(record.name)` (não-vazio);
   - `carrier = getNonEmptyString(record.company?.name) ?? 'Transportadora'`;
   - `deliveryDays = parseFiniteNumber(record.delivery_time ?? record.delivery_range?.max ??
-    record.delivery_range?.min)`; aceita **string numérica**; só mantém se `Number.isSafeInteger
-    && >= 0`, senão `null`; **prazo final = `delivery_time`, senão `delivery_range.max`, senão
+record.delivery_range?.min)`; aceita **string numérica**; só mantém se `Number.isSafeInteger
+&& >= 0`, senão `null`; **prazo final = `delivery_time`, senão `delivery_range.max`, senão
     `delivery_range.min`.**
   - opções que não satisfazem requisitos são **descartadas** (`null` filter);
   - `parseFiniteNumber` aceita `number` finito ou string numérica não-vazia.
@@ -486,10 +505,10 @@ interface ShippingOption {
   - sem `status` (rede/timeout) → `Não foi possível conectar ao Melhor Envio. Verifique a conexão e tente novamente.`
   - **`{ cause: error }`.**
 - **Não-axios `Error`** (ex.: resposta inválida / token) → **relançado** (`if (error instanceof
-  Error && !axios.isAxiosError(error)) throw error`).
+Error && !axios.isAxiosError(error)) throw error`).
 - **Preload:** retorno inválido → `A resposta do IPC quotations:shipping é inválida.`
 - **Renderer:** `catch` → `setShippingError(cause.message)`; fallback `Não foi possível calcular o
-  frete.`; `role="alert"`. Sem estado de frete persistente; **nenhuma opção "inventada"** se API falha.
+frete.`; `role="alert"`. Sem estado de frete persistente; **nenhuma opção "inventada"** se API falha.
 
 ### 8.8 Preload `isShippingOption` (checagem extra)
 
@@ -513,8 +532,8 @@ em profundidade parcial.
   seleção, `hasCalculatedShipping`, `shippingError`.
 - **`handleCalculateShipping`** (submit do form **"Calcular frete"**; `if (!selectedProduct) return`):
   monta `ShippingRequest { origin_cep, delivery_cep, product_price: selectedProduct.price,
-  package_width_cm: Number(...), package_height_cm: Number(...), package_length_cm: Number(...),
-  package_weight_kg: Number(...) }`; `await window.api.quotations.calculateShipping(request)`;
+package_width_cm: Number(...), package_height_cm: Number(...), package_length_cm: Number(...),
+package_weight_kg: Number(...) }`; `await window.api.quotations.calculateShipping(request)`;
   `setShippingOptions(options)`; `hasCalculatedShipping=true`; **pré-seleciona `options[0]`**;
   botão desabilitado durante `isCalculatingShipping`/`isSaving`; texto **"Calculando frete..."**;
   disclaimer **"Estimativa logística; o frete final do checkout pode variar conforme a loja e o
@@ -527,18 +546,18 @@ em profundidade parcial.
   `Nenhuma opção de frete foi encontrada...` ou `Preencha os dados da embalagem...`.
 - **Total estimado:** `selectedProduct && selectedShipping` →
   `estimatedTotal = Math.round((selectedProduct.price + selectedShipping.price + Number.EPSILON)
-  * 100) / 100`; exibe `Total estimado: <produto> + <frete>` e `<total>`. **Mesma fórmula de
-  `roundCurrency`.** Botão **"Salvar cotação e revisar em Despesas"**.
+  - 100) / 100`; exibe `Total estimado: <produto> + <frete>`e`<total>`. **Mesma fórmula de
+`roundCurrency`.** Botão **"Salvar cotação e revisar em Despesas"**.
 - **`handleSaveQuotation`:** exige `selectedProduct` + `selectedShippingId` + `shippingOption`;
   `window.api.quotations.create({ project_id, product_name: selectedProduct.title,
-  platform: selectedProduct.store, product_price: selectedProduct.price,
-  shipping_cost: shippingOption.price,   // FRETE
-  delivery_cep: packageDetails.delivery_cep, url: selectedProduct.link })`; `total_cost` **não**
+platform: selectedProduct.store, product_price: selectedProduct.price,
+shipping_cost: shippingOption.price,   // FRETE
+delivery_cep: packageDetails.delivery_cep, url: selectedProduct.link })`; `total_cost` **não**
   enviado (main recalcula); salva em `quotations`; reseta estado; **`onQuotationSaved(expenseDraft)`**.
 - **Rascunho de despesa** (`ProjectExpenseInput`; `expense_type:'supply'`; `amount: quotation.total_cost`;
   `expense_date: hoje`; `description: selectedProduct.title`; `justification` montada:
   `Cotação de <store>. Frete estimado via <carrier> (<service_name>) para o CEP <delivery_cep>.
-  Produto: <R$>; frete: <R$>. Link: <url>`; `third_party_name:null`). **`ProjectWorkspace`**
+Produto: <R$>; frete: <R$>. Link: <url>`; `third_party_name:null`). **`ProjectWorkspace`**
   recebe `onQuotationSaved` → `openExpenseDraft` → `setExpenseDraft` + `activeTab='expenses'`.
   **`ProjectExpensesTab`** abre formulário pré-preenchido (`initialExpenseDraft`), aviso
   "Cotação pré-preenchida... só será registrada em Despesas quando você salvar este formulário.";
@@ -550,14 +569,15 @@ em profundidade parcial.
 
 `quotations:create` (`quotations.ts` L26–51): `validateCreateQuotationInput` → `assertProjectExists`
 → INSERT `shipping_cost` (arredondado) + `total_cost = roundCurrency(round(product)+round(shipping))`
-+ `delivery_cep` normalizado + `url` HTTPS + `status` default `'quoted'`. **Não** recebe nem grava
-`origin_cep`, pacote, `service_id`, `carrier`, `service_name`, `delivery_days`, `insurance_value`.
-**`shipping_cost` é independente do cálculo** na camada de persistência: o main **aceita qualquer
-`shipping_cost >= 0`** do renderer; a UI preenche com `shippingOption.price`, mas **não há
-verificação** de que o valor realmente veio de `quotations:shipping`. **`shipping_cost` real do
-checkout pode diferir** (disclaimer). **`status` nunca é atualizado.** **Sem transação** ligando
-`quotations` + `project_expenses`. **Frete não entra automaticamente em `project_expenses`.**
-**`total_cost`** só `produto + frete`. Ver §8.9 (rascunho).
+
+- `delivery_cep` normalizado + `url` HTTPS + `status` default `'quoted'`. **Não** recebe nem grava
+  `origin_cep`, pacote, `service_id`, `carrier`, `service_name`, `delivery_days`, `insurance_value`.
+  **`shipping_cost` é independente do cálculo** na camada de persistência: o main **aceita qualquer
+  `shipping_cost >= 0`** do renderer; a UI preenche com `shippingOption.price`, mas **não há
+  verificação** de que o valor realmente veio de `quotations:shipping`. **`shipping_cost` real do
+  checkout pode diferir** (disclaimer). **`status` nunca é atualizado.** **Sem transação** ligando
+  `quotations` + `project_expenses`. **Frete não entra automaticamente em `project_expenses`.**
+  **`total_cost`** só `produto + frete`. Ver §8.9 (rascunho).
 
 ### 8.11 Cálculo de frete NÃO faz / não garante
 
@@ -601,6 +621,7 @@ PartQuotationsTab
         → quotations:create (shipping_cost=frete; total=produto+frete; CEP destino; HTTPS; projeto)
         → project_expenses (RASCUNHO 'supply', amount=total_cost) → usuário revisa/salva
 ```
+
 **Nota sobre SerpApi + frete:** o preço do produto vem de **Google Shopping**, mas o frete é
 calculado pelo **Melhor Envio** usando **CEPs + dimensões informadas**, **não** o frete nativo da
 loja nem o CEP real do vendedor; por isso a UI mostra **"estimativa logística; o frete final do
@@ -627,32 +648,56 @@ Ver **Apêndice A** (`src/main/services/melhor-envio.ts`, `src/main/ipc/quotatio
 `src/shared/quotation.ts`, `005_quotations.sql`, `src/preload/index.ts`, `PartQuotationsTab.tsx`,
 `ProjectExpensesTab.tsx`, `ProjectWorkspace.tsx`, `src/main/services/serpapi.ts`, etc.). Trecho
 central (`melhor-envio.ts`):
+
 ```ts
 export async function calculateShippingRates(input: ShippingRequest): Promise<ShippingOption[]> {
   const token = process.env.MELHOR_ENVIO_TOKEN?.trim()
   if (!token) throw new Error('Configure MELHOR_ENVIO_TOKEN no arquivo .env para calcular o frete.')
   const environment = process.env.MELHOR_ENVIO_ENV?.trim() || 'sandbox'
   const baseUrl =
-    environment === 'production' ? 'https://www.melhorenvio.com.br/api/v2'
-    : environment === 'sandbox' ? 'https://sandbox.melhorenvio.com.br/api/v2' : null
+    environment === 'production'
+      ? 'https://www.melhorenvio.com.br/api/v2'
+      : environment === 'sandbox'
+        ? 'https://sandbox.melhorenvio.com.br/api/v2'
+        : null
   if (!baseUrl) throw new Error('MELHOR_ENVIO_ENV deve ser "sandbox" ou "production".')
   try {
-    const response = await axios.post<unknown>(`${baseUrl}/me/shipment/calculate`, {
-      from: { postal_code: normalizeCep(input.origin_cep) },
-      to: { postal_code: normalizeCep(input.delivery_cep) },
-      products: [{
-        id: 'quotation',
-        width: input.package_width_cm, height: input.package_height_cm,
-        length: input.package_length_cm, weight: input.package_weight_kg,
-        insurance_value: input.product_price, quantity: 1
-      }]
-    }, { headers: { Accept: 'application/json', Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json', 'User-Agent': 'GestorDeProjetos/1.0' }, timeout: 20000 })
-    if (!Array.isArray(response.data)) throw new Error('O Melhor Envio retornou uma resposta de frete inválida.')
-    return response.data.map(toShippingOption)
+    const response = await axios.post<unknown>(
+      `${baseUrl}/me/shipment/calculate`,
+      {
+        from: { postal_code: normalizeCep(input.origin_cep) },
+        to: { postal_code: normalizeCep(input.delivery_cep) },
+        products: [
+          {
+            id: 'quotation',
+            width: input.package_width_cm,
+            height: input.package_height_cm,
+            length: input.package_length_cm,
+            weight: input.package_weight_kg,
+            insurance_value: input.product_price,
+            quantity: 1
+          }
+        ]
+      },
+      {
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+          'User-Agent': 'GestorDeProjetos/1.0'
+        },
+        timeout: 20000
+      }
+    )
+    if (!Array.isArray(response.data))
+      throw new Error('O Melhor Envio retornou uma resposta de frete inválida.')
+    return response.data
+      .map(toShippingOption)
       .filter((o): o is ShippingOption => o !== null)
       .sort((a, b) => a.price - b.price)
-  } catch (error) { /* 401/403, 422, HTTP, rede; { cause } */ throw error }
+  } catch (error) {
+    /* 401/403, 422, HTTP, rede; { cause } */ throw error
+  }
 }
 ```
 
@@ -661,12 +706,15 @@ export async function calculateShippingRates(input: ShippingRequest): Promise<Sh
 ## 9. Estado de saúde, alterações pendentes e observações
 
 ### 9.1 Verificações executadas
+
 - `npm run typecheck` (`tsc --noEmit` node + web): **passou**.
 - `npm run lint` (`eslint --cache .`): **passou**.
 - **Sem testes**; nenhum `*.test.*`/`*.spec.*`; sem runner; `build` só typecheck + electron-vite.
 
 ### 9.2 Alterações **não commitadas** no `master` (relevantes para o frete)
+
 `git status` + `git diff` (94 inserções, 11 remoções, 4 arquivos) + untracked `DELEGAR_IAS.md`:
+
 1. **`src/renderer/src/components/ProjectWorkspace.tsx`** (+`ProjectExpenseInput`; `expenseDraft`
    state; `openExpenseDraft`; passa `onQuotationSaved`→`PartQuotationsTab`, `initialExpenseDraft`/
    `onExpenseDraftDismiss`→`ProjectExpensesTab`; botão "Salvar cotação e revisar em Despesas").
@@ -676,10 +724,12 @@ export async function calculateShippingRates(input: ShippingRequest): Promise<Sh
    form pré-preenchido; `amount.toFixed(2)`; aviso; `resetForm`/`openEditForm` dismiss).
 4. **`src/renderer/src/assets/main.css`** (`.quotation-shipping-disclaimer`, `.quotation-draft-notice`).
 5. **`DELEGAR_IAS.md`** (untracked; guia de IAs; não afeta código).
+
 > Commitar/formatar ou `git restore` conforme intenção; **não é seguro assumir** que `master` ==
 > código em execução até reconstruir (`out/` pode estar defasado).
 
 ### 9.3 Inconsistências / dívidas técnicas relevantes
+
 - **`AGENTS.md` diz Tailwind + shadcn/ui**; **não instalados**; CSS puro. **Roadmap** (Fases 3/4)
   não bate com o real (cotações+frete já existem; etapas burocráticas/agenda/PDF não).
 - **`projects.status`:** schema default `'active'` vs app `Ativo/Pausado/Concluído`; sem `CHECK`;
@@ -703,6 +753,7 @@ export async function calculateShippingRates(input: ShippingRequest): Promise<Sh
 - **`out/`** build gerado presente; `.gitignore` exclui.
 
 ### 9.4 Segurança / segredos (não incluídos no relatório)
+
 - **`.env`** existe localmente com `SERPAPI_KEY`, `MELHOR_ENVIO_TOKEN`, `MELHOR_ENVIO_ENV`
   **definidos** (`MELHOR_ENVIO_TOKEN`/`SERPAPI_KEY` não-vazios); **valores NÃO lidos, NÃO impressos,
   NÃO incluídos.** `.env` é **ignorado pelo git** e **excluído do bundle**. Não compartilhar; se
@@ -748,6 +799,7 @@ prioritário; `delivery_range.max`; fallback `carrier`; etc.
 > quebrar `typecheck`/`lint`, sem testes existentes). **Ordem sugerida; confirmar prioridade.**
 
 ### 11.1 Estabilizar e testar o que já existe (baixo risco, alto valor)
+
 1. **Commitar ou reverter** as 4 alterações não commitadas + `DELEGAR_IAS.md`; **reconstruir**
    (`npm run build`) para `out/` refletir `src/`; **rodar `npm run typecheck && npm run lint`.**
 2. **Adicionar testes** (Vitest/Jest) especialmente para **frete**: `validateShippingRequest`
@@ -763,6 +815,7 @@ prioritário; `delivery_range.max`; fallback `carrier`; etc.
 4. **Segurança** (§9.4): `.codex_pessoal`, `opencode.json`, `.env`, `sandbox:false`, CSP, etc.
 
 ### 11.2 Evoluir a função de frete (feature work)
+
 5. **Extrair módulo de domínio de frete** (ex.: `src/main/services/shipping.ts` ou
    `src/shared/shipping.ts`) com `ShippingRequest`, `ShippingOption`, validação, normalização,
    `roundCurrency`, `totalCost`, mapeamento, **interface `ShippingProvider`** (Melhor Envio agora;
@@ -794,6 +847,7 @@ prioritário; `delivery_range.max`; fallback `carrier`; etc.
     erros, limites, persistência, segurança; ADR.
 
 ### 11.3 O que **não** fazer sem decisão
+
 - Não trocar Melhor Envio por cálculo manual sem requisito; não expor token no renderer; não
   remover validação `unknown`; não usar `any`; não acessar SQLite no renderer; não perder
   PT-BR/EN; não quebrar contratos IPC; não persistir `shipping_cost` sem reconciliar; não
@@ -804,6 +858,7 @@ prioritário; `delivery_range.max`; fallback `carrier`; etc.
 ## 12. Perguntas sugeridas para a IA externa (DeepSeek)
 
 Envie este relatório + (opcional) diffs + peça orientação. Perguntas úteis:
+
 1. Considerando `calculateShippingRates` + `quotations:shipping` + `PartQuotationsTab`, **qual é a
    próxima etapa mais valiosa e menos arriscada** para evoluir o **cálculo de frete**?
 2. Como **modelar e persistir** a opção de frete escolhida (schema/migração, tipos, IPC, preload,
@@ -828,10 +883,9 @@ Envie este relatório + (opcional) diffs + peça orientação. Perguntas úteis:
 > `entitlements.mac.plist`). Ver [Apêndice B](#apêndice-b--exclusões-e-o-que-não-foi-lido).
 > **Nenhum segredo.** Cada bloco: caminho + conteúdo integral.
 
-
 ### `.editorconfig`
 
-````text
+```text
 root = true
 
 [*]
@@ -841,19 +895,19 @@ indent_size = 2
 end_of_line = lf
 insert_final_newline = true
 trim_trailing_whitespace = true
-````
+```
 
 ### `.env.example`
 
-````text
+```text
 SERPAPI_KEY=
 MELHOR_ENVIO_TOKEN=
 MELHOR_ENVIO_ENV=sandbox
-````
+```
 
 ### `.gitignore`
 
-````text
+```text
 node_modules
 dist
 out
@@ -863,39 +917,39 @@ out
 .env
 .env.*
 !.env.example
-````
+```
 
 ### `.prettierignore`
 
-````text
+```text
 out
 dist
 pnpm-lock.yaml
 LICENSE.md
 tsconfig.json
 tsconfig.*.json
-````
+```
 
 ### `.prettierrc.yaml`
 
-````yaml
+```yaml
 singleQuote: true
 semi: false
 printWidth: 100
 trailingComma: none
-````
+```
 
 ### `.vscode/extensions.json`
 
-````json
+```json
 {
   "recommendations": ["dbaeumer.vscode-eslint"]
 }
-````
+```
 
 ### `.vscode/launch.json`
 
-````json
+```json
 {
   "version": "0.2.0",
   "configurations": [
@@ -935,11 +989,11 @@ trailingComma: none
     }
   ]
 }
-````
+```
 
 ### `.vscode/settings.json`
 
-````json
+```json
 {
   "[typescript]": {
     "editor.defaultFormatter": "esbenp.prettier-vscode"
@@ -951,27 +1005,29 @@ trailingComma: none
     "editor.defaultFormatter": "esbenp.prettier-vscode"
   }
 }
-````
+```
 
 ### `abrir-codex.ps1`
 
-````powershell
+```powershell
 $env:CODEX_HOME="C:\Users\Dev modo corre 1\Documents\Gerenciador_de_Projetos\.codex_pessoal"
 codex
-````
+```
 
 ### `AGENTS.md`
 
-````md
+```md
 # Gestor de Projetos (Desktop App)
 
 ## Stack
+
 - Electron + React + TypeScript (strict)
 - SQLite via better-sqlite3
 - Tailwind CSS + shadcn/ui
 - electron-vite
 
 ## Regras de Desenvolvimento
+
 - Código, variáveis e comentários: inglês.
 - UI e mensagens ao usuário: português do Brasil.
 - Nomes de tabelas/colunas do banco: inglês, snake_case.
@@ -979,22 +1035,24 @@ codex
 - Nunca use o tipo `any` no TypeScript. Prefira `unknown` + validação.
 
 ## Estrutura de Pastas
-- src/main/      → processo principal (Electron, banco de dados, IPC)
-- src/preload/   → bridge segura
-- src/renderer/  → React (UI)
-- src/shared/    → tipos TS compartilhados entre main e renderer
+
+- src/main/ → processo principal (Electron, banco de dados, IPC)
+- src/preload/ → bridge segura
+- src/renderer/ → React (UI)
+- src/shared/ → tipos TS compartilhados entre main e renderer
 
 ## Fases do Projeto (Roadmap)
+
 - Fase 0: Estrutura base, banco SQLite conectado e CRUD de Projetos.
 - Fase 1: Colaboradores e Atividades (horas e pagamentos).
 - Fase 2: Despesas mensais e Documentos.
 - Fase 3: Links de pesquisa, Etapas burocráticas e Agenda.
 - Fase 4: Relatórios em PDF.
-````
+```
 
 ### `build/entitlements.mac.plist`
 
-````xml
+```xml
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -1007,7 +1065,7 @@ codex
     <true/>
   </dict>
 </plist>
-````
+```
 
 ### `COMANDOS.md`
 
@@ -1017,7 +1075,9 @@ codex
 Este documento contém os comandos essenciais para o desenvolvimento diário do projeto.
 
 ## 1. Rodar o Programa (Desenvolvimento)
+
 Sempre que quiser abrir a janela do aplicativo para testar as mudanças:
+
 ```bash
 npm run dev
 
@@ -1054,11 +1114,12 @@ npm run lint
 
 # Gerar o instalador final do Windows:
 npm run build
+```
 ````
 
 ### `DELEGAR_IAS.md`
 
-````md
+```md
 Como você tem várias IAs, aqui está a melhor forma de usar cada uma agora:
 
 Copilot / Codex (na barra lateral): São os melhores para criar a interface (React) e a lógica do banco de dados de forma integrada. Use um deles agora.
@@ -1066,11 +1127,11 @@ Copilot / Codex (na barra lateral): São os melhores para criar a interface (Rea
 OpenCode (no terminal): Deixe ele de lado por um momento. Você usará ele quando precisar que a IA rode comandos no terminal (ex: "rode os testes e corrija os erros").
 
 Antigravity / Windsurf: São ótimos se você quiser editar o código manualmente e ter o "autocomplete" inteligente.
-````
+```
 
 ### `electron.vite.config.ts`
 
-````ts
+```ts
 import { resolve } from 'path'
 import { defineConfig } from 'electron-vite'
 import react from '@vitejs/plugin-react'
@@ -1087,11 +1148,11 @@ export default defineConfig({
     plugins: [react()]
   }
 })
-````
+```
 
 ### `electron-builder.yml`
 
-````yaml
+```yaml
 appId: com.electron.app
 productName: gestor-projetos
 directories:
@@ -1135,11 +1196,11 @@ npmRebuild: false
 publish:
   provider: generic
   url: https://example.com/auto-updates
-````
+```
 
 ### `eslint.config.mjs`
 
-````js
+```js
 import { defineConfig } from 'eslint/config'
 import tseslint from '@electron-toolkit/eslint-config-ts'
 import eslintConfigPrettier from '@electron-toolkit/eslint-config-prettier'
@@ -1172,11 +1233,11 @@ export default defineConfig(
   },
   eslintConfigPrettier
 )
-````
+```
 
 ### `package.json`
 
-````json
+```json
 {
   "name": "gestor-projetos",
   "version": "1.0.0",
@@ -1229,7 +1290,7 @@ export default defineConfig(
     "vite": "^8.3.4"
   }
 }
-````
+```
 
 ### `README.md`
 
@@ -1281,7 +1342,7 @@ $ npm run build:linux
 
 ### `src/main/db/database.ts`
 
-````ts
+```ts
 /// <reference types="vite/client" />
 
 import { app } from 'electron'
@@ -1335,11 +1396,11 @@ export function initializeDatabase(): Database.Database {
     throw error
   }
 }
-````
+```
 
 ### `src/main/db/migrations/001_init.sql`
 
-````sql
+```sql
 CREATE TABLE projects (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL,
@@ -1348,11 +1409,11 @@ CREATE TABLE projects (
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-````
+```
 
 ### `src/main/db/migrations/002_collaborators.sql`
 
-````sql
+```sql
 CREATE TABLE collaborators (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL,
@@ -1361,11 +1422,11 @@ CREATE TABLE collaborators (
   default_hourly_rate REAL NOT NULL DEFAULT 0 CHECK (default_hourly_rate >= 0),
   is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1))
 );
-````
+```
 
 ### `src/main/db/migrations/003_project_workspace.sql`
 
-````sql
+```sql
 CREATE TABLE project_collaborators (
   project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   collaborator_id INTEGER NOT NULL REFERENCES collaborators(id) ON DELETE CASCADE,
@@ -1430,11 +1491,11 @@ CREATE INDEX idx_project_documents_project
   ON project_documents (project_id, uploaded_at DESC);
 CREATE INDEX idx_project_expenses_project_date
   ON project_expenses (project_id, expense_date DESC);
-````
+```
 
 ### `src/main/db/migrations/004_collaborator_tasks.sql`
 
-````sql
+```sql
 CREATE TABLE collaborator_tasks (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -1450,11 +1511,11 @@ CREATE TABLE collaborator_tasks (
 
 CREATE INDEX idx_collaborator_tasks_project_assignee_due
   ON collaborator_tasks (project_id, collaborator_id, due_date, id);
-````
+```
 
 ### `src/main/db/migrations/005_quotations.sql`
 
-````sql
+```sql
 CREATE TABLE quotations (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -1471,11 +1532,11 @@ CREATE TABLE quotations (
 
 CREATE INDEX idx_quotations_project_created
   ON quotations (project_id, created_at DESC);
-````
+```
 
 ### `src/main/index.ts`
 
-````ts
+```ts
 import { app, shell, BrowserWindow, ipcMain } from 'electron'
 import { join } from 'path'
 import dotenv from 'dotenv'
@@ -1570,11 +1631,11 @@ app.on('window-all-closed', () => {
 
 // In this file you can include the rest of your app's specific main process
 // code. You can also put them in separate files and require them here.
-````
+```
 
 ### `src/main/ipc/collaborators.ts`
 
-````ts
+```ts
 import { ipcMain } from 'electron'
 import type Database from 'better-sqlite3'
 import type {
@@ -1731,11 +1792,11 @@ function toCollaborator(row: CollaboratorRow): Collaborator {
     is_active: row.is_active === 1
   }
 }
-````
+```
 
 ### `src/main/ipc/project-documents.ts`
 
-````ts
+```ts
 import { app, dialog, ipcMain, shell } from 'electron'
 import type Database from 'better-sqlite3'
 import { copyFile, mkdir, stat, unlink } from 'node:fs/promises'
@@ -1968,11 +2029,11 @@ function getMimeType(extension: string): string {
 function getErrorMessage(cause: unknown): string {
   return cause instanceof Error ? cause.message : 'erro desconhecido'
 }
-````
+```
 
 ### `src/main/ipc/projects.ts`
 
-````ts
+```ts
 import { ipcMain } from 'electron'
 import type Database from 'better-sqlite3'
 import type {
@@ -2090,11 +2151,11 @@ function isUpdateProjectInput(value: unknown): value is UpdateProjectInput {
     isCreateProjectInput(value)
   )
 }
-````
+```
 
 ### `src/main/ipc/project-workspace.ts`
 
-````ts
+```ts
 import { ipcMain } from 'electron'
 import type Database from 'better-sqlite3'
 import { createCollaboratorRecord } from './collaborators'
@@ -2683,11 +2744,11 @@ function getCollaboratorTask(
   if (!task) throw new Error('Não foi possível recuperar a tarefa do colaborador.')
   return task
 }
-````
+```
 
 ### `src/main/ipc/quotations.ts`
 
-````ts
+```ts
 import { ipcMain } from 'electron'
 import type Database from 'better-sqlite3'
 import type { CreateQuotationInput, Quotation, ShippingRequest } from '../../shared/quotation'
@@ -2877,11 +2938,11 @@ function normalizeCep(value: string): string {
 function asRecord(value: unknown): Record<string, unknown> | null {
   return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : null
 }
-````
+```
 
 ### `src/main/services/melhor-envio.ts`
 
-````ts
+```ts
 import axios from 'axios'
 import type { ShippingOption, ShippingRequest } from '../../shared/quotation'
 
@@ -3010,11 +3071,11 @@ function parseFiniteNumber(value: unknown): number | null {
 function normalizeCep(value: string): string {
   return value.replace(/\D/g, '')
 }
-````
+```
 
 ### `src/main/services/serpapi.ts`
 
-````ts
+```ts
 import axios from 'axios'
 import type { ProductSearchResult } from '../../shared/quotation'
 
@@ -3173,11 +3234,11 @@ function getHttpUrl(value: unknown): string | null {
     return null
   }
 }
-````
+```
 
 ### `src/preload/index.d.ts`
 
-````ts
+```ts
 import { ElectronAPI } from '@electron-toolkit/preload'
 import { AppApi } from '../shared/project'
 
@@ -3187,11 +3248,11 @@ declare global {
     api: AppApi
   }
 }
-````
+```
 
 ### `src/preload/index.ts`
 
-````ts
+```ts
 import { contextBridge, ipcRenderer } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
 import type {
@@ -3668,11 +3729,11 @@ if (process.contextIsolated) {
   // @ts-ignore (define in dts)
   window.api = api
 }
-````
+```
 
 ### `src/renderer/index.html`
 
-````html
+```html
 <!doctype html>
 <html>
   <head>
@@ -3690,11 +3751,11 @@ if (process.contextIsolated) {
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-````
+```
 
 ### `src/renderer/src/App.tsx`
 
-````tsx
+```tsx
 import { useState } from 'react'
 import { ProjectWorkspace } from './components/ProjectWorkspace'
 import { ProjectFormDialog } from './components/ProjectFormDialog'
@@ -3823,11 +3884,11 @@ function App(): React.JSX.Element {
 }
 
 export default App
-````
+```
 
 ### `src/renderer/src/assets/base.css`
 
-````css
+```css
 :root {
   --ev-c-white: #ffffff;
   --ev-c-white-soft: #f8f8f8;
@@ -3895,11 +3956,11 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
-````
+```
 
 ### `src/renderer/src/assets/electron.svg`
 
-````xml
+```xml
 <svg viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg">
   <circle cx="64" cy="64" r="64" fill="#2F3242"/>
   <ellipse cx="63.9835" cy="23.2036" rx="4.48794" ry="4.495" stroke="#A2ECFB" stroke-width="3.6" stroke-linecap="round"/>
@@ -3910,11 +3971,11 @@ body {
   <path fill-rule="evenodd" clip-rule="evenodd" d="M28.8143 89.4027C31.2929 89.4027 33.3023 87.3902 33.3023 84.9077C33.3023 82.4252 31.2929 80.4127 28.8143 80.4127C26.3357 80.4127 24.3264 82.4252 24.3264 84.9077C24.3264 87.3902 26.3357 89.4027 28.8143 89.4027V89.4027V89.4027Z" stroke="#A2ECFB" stroke-width="3.6" stroke-linecap="round"/>
   <path fill-rule="evenodd" clip-rule="evenodd" d="M64.8501 68.0857C62.6341 68.5652 60.451 67.1547 59.9713 64.9353C59.4934 62.7159 60.9007 60.5293 63.1167 60.0489C65.3326 59.5693 67.5157 60.9798 67.9954 63.1992C68.4742 65.4186 67.066 67.6052 64.8501 68.0857Z" fill="#A2ECFB"/>
 </svg>
-````
+```
 
 ### `src/renderer/src/assets/main.css`
 
-````css
+```css
 @import './base.css';
 
 :root {
@@ -5075,11 +5136,11 @@ tbody td {
   outline: 3px solid var(--accent);
   outline-offset: 3px;
 }
-````
+```
 
 ### `src/renderer/src/assets/wavy-lines.svg`
 
-````xml
+```xml
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1422 800" opacity="0.3">
   <defs>
     <linearGradient x1="50%" y1="0%" x2="50%" y2="100%" id="oooscillate-grad">
@@ -5105,11 +5166,11 @@ tbody td {
     <path d="M 0 56 Q 355.5 -100 711 400 Q 1066.5 900 1422 56" opacity="0.94"></path>
   </g>
 </svg>
-````
+```
 
 ### `src/renderer/src/components/CollaboratorFormDialog.tsx`
 
-````tsx
+```tsx
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import type {
@@ -5302,11 +5363,11 @@ export function CollaboratorFormDialog({
     </dialog>
   )
 }
-````
+```
 
 ### `src/renderer/src/components/CollaboratorsPage.tsx`
 
-````tsx
+```tsx
 import { useState } from 'react'
 import type {
   Collaborator,
@@ -5427,11 +5488,11 @@ export function CollaboratorsPage(): React.JSX.Element {
     </>
   )
 }
-````
+```
 
 ### `src/renderer/src/components/ProjectFormDialog.tsx`
 
-````tsx
+```tsx
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import type {
@@ -5623,11 +5684,11 @@ export function ProjectFormDialog({
     </dialog>
   )
 }
-````
+```
 
 ### `src/renderer/src/components/ProjectWorkspace.tsx`
 
-````tsx
+```tsx
 import { useState } from 'react'
 import type { Project } from '../../../shared/project'
 import { useProjectWorkspace } from '../hooks/useProjectWorkspace'
@@ -5765,11 +5826,11 @@ export function ProjectWorkspace({ project, onBack }: ProjectWorkspaceProps): Re
     </section>
   )
 }
-````
+```
 
 ### `src/renderer/src/components/project-workspace/CollaboratorProjectArea.tsx`
 
-````tsx
+```tsx
 import { useMemo, useState } from 'react'
 import type {
   CollaboratorTask,
@@ -6155,11 +6216,11 @@ export function CollaboratorProjectArea({
     </div>
   )
 }
-````
+```
 
 ### `src/renderer/src/components/project-workspace/DailyLogTab.tsx`
 
-````tsx
+```tsx
 import { useMemo, useState } from 'react'
 import type {
   ProjectCollaborator,
@@ -6516,11 +6577,11 @@ export function DailyLogTab({
     </div>
   )
 }
-````
+```
 
 ### `src/renderer/src/components/project-workspace/MeetingReportsTab.tsx`
 
-````tsx
+```tsx
 import { useState } from 'react'
 import type {
   MeetingReport,
@@ -6703,11 +6764,11 @@ export function MeetingReportsTab({
     </section>
   )
 }
-````
+```
 
 ### `src/renderer/src/components/project-workspace/PartQuotationsTab.tsx`
 
-````tsx
+```tsx
 import { useEffect, useState } from 'react'
 import type {
   ProductSearchResult,
@@ -7279,11 +7340,11 @@ export function PartQuotationsTab({
     </div>
   )
 }
-````
+```
 
 ### `src/renderer/src/components/project-workspace/ProjectExpensesTab.tsx`
 
-````tsx
+```tsx
 import { useState } from 'react'
 import type {
   ProjectExpense,
@@ -7579,11 +7640,11 @@ export function ProjectExpensesTab({
     </section>
   )
 }
-````
+```
 
 ### `src/renderer/src/components/project-workspace/ProjectTeamTab.tsx`
 
-````tsx
+```tsx
 import { useState } from 'react'
 import { CollaboratorFormDialog } from '../CollaboratorFormDialog'
 import { CollaboratorProjectArea } from './CollaboratorProjectArea'
@@ -7815,11 +7876,11 @@ export function ProjectTeamTab({
     </section>
   )
 }
-````
+```
 
 ### `src/renderer/src/components/Versions.tsx`
 
-````tsx
+```tsx
 import { useState } from 'react'
 
 function Versions(): React.JSX.Element {
@@ -7835,17 +7896,17 @@ function Versions(): React.JSX.Element {
 }
 
 export default Versions
-````
+```
 
 ### `src/renderer/src/env.d.ts`
 
-````ts
+```ts
 /// <reference types="vite/client" />
-````
+```
 
 ### `src/renderer/src/hooks/useCollaborators.ts`
 
-````ts
+```ts
 import { useEffect, useState } from 'react'
 import type {
   Collaborator,
@@ -7945,11 +8006,11 @@ export function useCollaborators(): UseCollaboratorsResult {
     updateCollaborator
   }
 }
-````
+```
 
 ### `src/renderer/src/hooks/useProjects.ts`
 
-````ts
+```ts
 import { useEffect, useState } from 'react'
 import type { CreateProjectInput, Project, UpdateProjectInput } from '../../../shared/project'
 
@@ -8034,11 +8095,11 @@ export function useProjects(): UseProjectsResult {
 
   return { projects, isLoading, isSaving, error, createProject, updateProject }
 }
-````
+```
 
 ### `src/renderer/src/hooks/useProjectWorkspace.ts`
 
-````ts
+```ts
 import { useEffect, useMemo, useState } from 'react'
 import type { Collaborator, CreateCollaboratorInput } from '../../../shared/collaborator'
 import type {
@@ -8356,11 +8417,11 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
     updateTask
   }
 }
-````
+```
 
 ### `src/renderer/src/main.tsx`
 
-````tsx
+```tsx
 import './assets/main.css'
 
 import { StrictMode } from 'react'
@@ -8372,11 +8433,11 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </StrictMode>
 )
-````
+```
 
 ### `src/shared/collaborator.ts`
 
-````ts
+```ts
 export interface Collaborator {
   id: number
   name: string
@@ -8397,11 +8458,11 @@ export interface CreateCollaboratorInput {
 export interface UpdateCollaboratorInput extends CreateCollaboratorInput {
   id: number
 }
-````
+```
 
 ### `src/shared/project.ts`
 
-````ts
+```ts
 import type { Collaborator, CreateCollaboratorInput, UpdateCollaboratorInput } from './collaborator'
 import type { ProjectWorkspaceApi } from './project-workspace'
 import type { QuotationsApi } from './quotation'
@@ -8441,11 +8502,11 @@ export interface AppApi {
   projectWorkspace: ProjectWorkspaceApi
   quotations: QuotationsApi
 }
-````
+```
 
 ### `src/shared/project-workspace.ts`
 
-````ts
+```ts
 import type { Collaborator, CreateCollaboratorInput } from './collaborator'
 
 export interface ProjectCollaborator extends Collaborator {
@@ -8609,11 +8670,11 @@ export interface ProjectWorkspaceApi {
     update: (input: UpdateCollaboratorTaskInput) => Promise<CollaboratorTask>
   }
 }
-````
+```
 
 ### `src/shared/quotation.ts`
 
-````ts
+```ts
 export interface ProductSearchResult {
   title: string
   price: number
@@ -8676,20 +8737,20 @@ export interface QuotationsApi {
   searchProducts: (query: string) => Promise<ProductSearchResult[]>
   calculateShipping: (input: ShippingRequest) => Promise<ShippingOption[]>
 }
-````
+```
 
 ### `tsconfig.json`
 
-````json
+```json
 {
   "files": [],
   "references": [{ "path": "./tsconfig.node.json" }, { "path": "./tsconfig.web.json" }]
 }
-````
+```
 
 ### `tsconfig.node.json`
 
-````json
+```json
 {
   "extends": "@electron-toolkit/tsconfig/tsconfig.node.json",
   "include": ["electron.vite.config.*", "src/main/**/*", "src/preload/**/*"],
@@ -8698,11 +8759,11 @@ export interface QuotationsApi {
     "types": ["electron-vite/node"]
   }
 }
-````
+```
 
 ### `tsconfig.web.json`
 
-````json
+```json
 {
   "extends": "@electron-toolkit/tsconfig/tsconfig.web.json",
   "include": [
@@ -8716,15 +8777,11 @@ export interface QuotationsApi {
     "jsx": "react-jsx",
     "baseUrl": ".",
     "paths": {
-      "@renderer/*": [
-        "src/renderer/src/*"
-      ]
+      "@renderer/*": ["src/renderer/src/*"]
     }
   }
 }
-````
-
-
+```
 
 ## Apêndice B — Exclusões e o que não foi lido
 
@@ -8737,6 +8794,7 @@ export interface QuotationsApi {
 Apêndice A reproduz os arquivos verbatim (63 arquivos).
 
 **NÃO incluído (por segurança/tamanho/natureza):**
+
 - **`.env`** (segredos reais; só verificado presença/nomes das chaves, **valores não lidos**).
 - **`.codex_pessoal/**`** (dados da ferramenta de IA; **tracked por engano no git**; **não lido**;
   ver §9.4). `.agents/**`, `~/.opencode/**` (skills/harness) também não fazem parte do app.

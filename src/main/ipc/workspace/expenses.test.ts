@@ -56,8 +56,7 @@ function insertExpense(db: Database.Database, projectId: number, amount = 100): 
         `INSERT INTO project_expenses (project_id, amount, description, justification)
          VALUES (?, ?, 'Teste', 'Justificativa')`
       )
-      .run(projectId, amount)
-      .lastInsertRowid
+      .run(projectId, amount).lastInsertRowid
   )
 }
 
@@ -73,8 +72,7 @@ function insertDocument(
         `INSERT INTO project_documents (project_id, expense_id, original_name, storage_path)
          VALUES (?, ?, ?, ?)`
       )
-      .run(projectId, expenseId, name, `docs/${name}`)
-      .lastInsertRowid
+      .run(projectId, expenseId, name, `docs/${name}`).lastInsertRowid
   )
 }
 
@@ -129,7 +127,9 @@ describe('project-expenses:delete', () => {
     deleteProjectExpense(db, expenseId, projectId)
 
     const doc = db
-      .prepare<[number], { expense_id: number | null }>('SELECT expense_id FROM project_documents WHERE id = ?')
+      .prepare<[number], { expense_id: number | null }>(
+        'SELECT expense_id FROM project_documents WHERE id = ?'
+      )
       .get(docId)
     expect(doc).not.toBeNull()
     expect(doc!.expense_id).toBeNull()

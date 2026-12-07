@@ -20,22 +20,22 @@ Nenhum deploy/sincronização em nuvem. Dados ficam na máquina do usuário (SQL
 
 ## 2. Stack técnica
 
-| Camada | Tecnologia | Versão (package.json) |
-|---|---|---|
-| Shell desktop | Electron | ^44.7.2 |
-| Build/dev | electron-vite, Vite | ^6.0.0 / ^8.3.4 |
-| UI | React + TypeScript (strict) | 19.3 / 5.9.3 |
-| Estilo | CSS puro (sem Tailwind/shadcn) — `main.css` único | — |
-| Banco | SQLite via better-sqlite3 | ^13.2.0 |
-| PDF (leitura) | pdfjs-dist (legacy build) | ^6.5.438 |
-| OCR | tesseract.js + `@tesseract.js-data/por` (assets copiados para `public/ocr/` no build via `electron.vite.config.ts`) | ^7.0.0 / ^1.0.0 |
-| PDF (geração de relatórios) | pdfkit | ^0.21.0 |
-| Planilhas | read-excel-file (browser) | ^9.3.24 |
-| Gráficos | recharts | ^3.11.3 |
-| HTTP | axios | ^1.22.0 |
-| Testes | vitest (+ coverage v8) | ^5.1.2 |
-| Empacotamento | electron-builder | ^26.15.3 |
-| Validação no preload | manual, com type guards (`unknown` → tipo), sem `any` (regra do projeto) | — |
+| Camada                      | Tecnologia                                                                                                          | Versão (package.json) |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| Shell desktop               | Electron                                                                                                            | ^44.7.2               |
+| Build/dev                   | electron-vite, Vite                                                                                                 | ^6.0.0 / ^8.3.4       |
+| UI                          | React + TypeScript (strict)                                                                                         | 19.3 / 5.9.3          |
+| Estilo                      | CSS puro (sem Tailwind/shadcn) — `main.css` único                                                                   | —                     |
+| Banco                       | SQLite via better-sqlite3                                                                                           | ^13.2.0               |
+| PDF (leitura)               | pdfjs-dist (legacy build)                                                                                           | ^6.5.438              |
+| OCR                         | tesseract.js + `@tesseract.js-data/por` (assets copiados para `public/ocr/` no build via `electron.vite.config.ts`) | ^7.0.0 / ^1.0.0       |
+| PDF (geração de relatórios) | pdfkit                                                                                                              | ^0.21.0               |
+| Planilhas                   | read-excel-file (browser)                                                                                           | ^9.3.24               |
+| Gráficos                    | recharts                                                                                                            | ^3.11.3               |
+| HTTP                        | axios                                                                                                               | ^1.22.0               |
+| Testes                      | vitest (+ coverage v8)                                                                                              | ^5.1.2                |
+| Empacotamento               | electron-builder                                                                                                    | ^26.15.3              |
+| Validação no preload        | manual, com type guards (`unknown` → tipo), sem `any` (regra do projeto)                                            | —                     |
 
 Regras de desenvolvimento documentadas em `AGENTS.md`: código/comentários em inglês; UI e mensagens em pt-BR; tabelas/colunas em inglês snake_case; **toda comunicação com o banco passa por IPC**; nunca usar `any`; lógica financeira (horas, frete) deve ter testes; rodar `npm run test` antes de commitar.
 
@@ -63,6 +63,7 @@ src/
 Fluxo de dados: **Renderer → (window.api tipado) → preload (valida) → ipcRenderer.invoke → handler no main (valida de novo com `asRecord`/guards, `unknown`) → SQLite/arquivos**. Erros chegam ao renderer como mensagens pt-BR; `getErrorMessage` remove o prefixo do Electron.
 
 **Armazenamento local (app.getPath('userData')):**
+
 - `gestor.db` (+ WAL) — único banco;
 - `project-documents/<projectId>/<uuid>.<ext>` — comprovantes de despesas/atividades (50 MB/arquivo);
 - `project-references/<projectId>/<uuid>.<ext>` — arquivos da aba Documentos;
@@ -70,27 +71,28 @@ Fluxo de dados: **Renderer → (window.api tipado) → preload (valida) → ipcR
 
 ## 4. Modelo de dados (SQLite, 13 migrations)
 
-| Tabela | Origem | Conteúdo principal |
-|---|---|---|
-| `projects` | 001 (+012 normaliza status) | id, name, description, status (active/paused/completed) |
-| `collaborators` | 002 | dados de colaborador + `default_hourly_rate` |
-| `project_collaborators` | 003 | vínculo projeto↔colaborador |
-| `meeting_reports` | 003 | reuniões (data, título, relatório) |
-| `daily_activities` | 003 + 007 | atividade diária: data, descrição, horas, `hourly_rate_snapshot`, `total_payment` |
-| `project_documents` | 003 + 010 | arquivos: project_id, collaborator_id/daily_activity_id/**expense_id** (FK com SET NULL ao excluir despesa), original_name, storage_path, mime, tamanho |
-| `project_expenses` | 003 | despesa: data, tipo (`supply`/`third_party`), descrição, justificativa, valor, nome do terceiro |
-| `collaborator_tasks` | 004 | tarefas do colaborador no projeto (pending/in_progress/completed) |
-| `quotations` | 005 | cotações: produto, plataforma, preço, frete, CEP, URL, total, status |
-| `project_events` | 008 | agenda: reuniao/prazo/entrega |
-| `bureaucratic_steps` | 011 (renomeia `gerenciador1`) | checklist burocrático legado — **sem UI atualmente** (ver §9) |
-| `project_references` | 013 | aba Documentos: `kind` document/link, título, url, arquivo (storage_path, nome, mime, tamanho) |
-| `*_search_fts` (FTS5) | 009 (+011) | índices de busca textual de projects/documents/expenses/bureaucratic_steps, com triggers |
+| Tabela                  | Origem                        | Conteúdo principal                                                                                                                                      |
+| ----------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `projects`              | 001 (+012 normaliza status)   | id, name, description, status (active/paused/completed)                                                                                                 |
+| `collaborators`         | 002                           | dados de colaborador + `default_hourly_rate`                                                                                                            |
+| `project_collaborators` | 003                           | vínculo projeto↔colaborador                                                                                                                             |
+| `meeting_reports`       | 003                           | reuniões (data, título, relatório)                                                                                                                      |
+| `daily_activities`      | 003 + 007                     | atividade diária: data, descrição, horas, `hourly_rate_snapshot`, `total_payment`                                                                       |
+| `project_documents`     | 003 + 010                     | arquivos: project_id, collaborator_id/daily_activity_id/**expense_id** (FK com SET NULL ao excluir despesa), original_name, storage_path, mime, tamanho |
+| `project_expenses`      | 003                           | despesa: data, tipo (`supply`/`third_party`), descrição, justificativa, valor, nome do terceiro                                                         |
+| `collaborator_tasks`    | 004                           | tarefas do colaborador no projeto (pending/in_progress/completed)                                                                                       |
+| `quotations`            | 005                           | cotações: produto, plataforma, preço, frete, CEP, URL, total, status                                                                                    |
+| `project_events`        | 008                           | agenda: reuniao/prazo/entrega                                                                                                                           |
+| `bureaucratic_steps`    | 011 (renomeia `gerenciador1`) | checklist burocrático legado — **sem UI atualmente** (ver §9)                                                                                           |
+| `project_references`    | 013                           | aba Documentos: `kind` document/link, título, url, arquivo (storage_path, nome, mime, tamanho)                                                          |
+| `*_search_fts` (FTS5)   | 009 (+011)                    | índices de busca textual de projects/documents/expenses/bureaucratic_steps, com triggers                                                                |
 
 Migrations são aplicadas em transação, uma vez, registradas em `schema_migrations`. FKs ligadas (`ON DELETE CASCADE` de projetos para filhos; `SET NULL` para documentos de despesa excluída — o arquivo **não** é apagado ao excluir a despesa, só desvincula).
 
 ## 5. Funcionalidades por tela
 
 ### 5.1 Tela inicial (App)
+
 - Lista de projetos (nome, descrição, status, datas) com **Abrir/Editar** (modal), **Novo Projeto** (modal).
 - **Fazer Backup**: salva cópia do `gestor.db` via diálogo (better-sqlite3 `database.backup`). **Observação: o backup inclui somente o banco, NÃO as pastas de arquivos anexados** (ver §9).
 - **Busca global** (FTS5, máx. 5 por grupo): projetos, documentos (`project_documents`), despesas e passos burocráticos; clique navega para a aba correspondente do projeto.
@@ -112,22 +114,23 @@ Migrations são aplicadas em transação, uma vez, registradas em `schema_migrat
 
 ## 6. Integrações externas e credenciais (`.env`)
 
-| Variável | Uso | Observações |
-|---|---|---|
-| `SERPAPI_KEY` | busca de produtos (Google Shopping) nas cotações | `services/serpapi.ts` |
-| `MELHOR_ENVIO_TOKEN`, `MELHOR_ENVIO_ENV` | cálculo de frete | sandbox por padrão |
-| `MERCADOLIVRE_ACCESS_TOKEN` | preço/frete Mercado Envios | token OAuth **expira** e precisa ser renovado manualmente no `.env` |
+| Variável                                 | Uso                                              | Observações                                                         |
+| ---------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------- |
+| `SERPAPI_KEY`                            | busca de produtos (Google Shopping) nas cotações | `services/serpapi.ts`                                               |
+| `MELHOR_ENVIO_TOKEN`, `MELHOR_ENVIO_ENV` | cálculo de frete                                 | sandbox por padrão                                                  |
+| `MERCADOLIVRE_ACCESS_TOKEN`              | preço/frete Mercado Envios                       | token OAuth **expira** e precisa ser renovado manualmente no `.env` |
 
 O `.env` **não** deve ser versionado/compartilhado (alerta já presente no README). Em dev fica na raiz; empacotado, em `userData`.
 
 ## 7. Histórico — o que foi feito até aqui (git)
 
 Commits mais relevantes (02–07/12/2026, autor único):
+
 - **02/12:** scaffold Electron+React+TS; Fase 0 — SQLite conectado, listagem e CRUD de projetos; workspace do projeto e cotações iniciais.
 - **03/12:** testes e relatório PDF do projeto; correção do parsing da SerpApi.
 - **04/12:** dashboard (Resumo); agenda + relatório histórico; checklist burocrático e certificações (origem da tabela hoje órfã); configuração do Vitest e testes financeiros/frete; documentação (AGENTS/README).
 - **06/12:** importação de atividades diárias (CSV/PDF/OCR) e comprovantes de despesas; consolidação/testes/documentação.
-- **07/12:** exclusões (projeto/despesa/documentos), "tela de burocracia e limpeza de tabela" (ver §9), e o commit HEAD `c80359f` *"feat: introdução de recurso de anexos para gastos e documentações"* — leitura automática de boletos/notas em Despesas + aba Documentos (backend de referências que já existia como WIP sem UI foi finalizado: 18 arquivos, +2.242/−169).
+- **07/12:** exclusões (projeto/despesa/documentos), "tela de burocracia e limpeza de tabela" (ver §9), e o commit HEAD `c80359f` _"feat: introdução de recurso de anexos para gastos e documentações"_ — leitura automática de boletos/notas em Despesas + aba Documentos (backend de referências que já existia como WIP sem UI foi finalizado: 18 arquivos, +2.242/−169).
 
 Roadmap formal em `AGENTS.md` declara **Fases 0–4 concluídas**: (0) estrutura+SQLite+CRUD projetos; (1) colaboradores/horas/pagamentos; (2) despesas e documentos; (3) cotações/frete, dashboard, agenda e checklist burocrático; (4) relatórios PDF.
 
@@ -173,4 +176,4 @@ Estado atual do repo: branch `master` **idêntica a `origin/master`**, working t
 
 ---
 
-*Relatório gerado em 07/12/2026 a partir do código e do histórico git (HEAD `c80359f`). Itens marcados como "verificar" são inferências de leitura de código — recomenda-se confirmar no app antes de corrigir.*
+_Relatório gerado em 07/12/2026 a partir do código e do histórico git (HEAD `c80359f`). Itens marcados como "verificar" são inferências de leitura de código — recomenda-se confirmar no app antes de corrigir._

@@ -92,9 +92,7 @@ export function deleteProjectExpense(
   projectId: number
 ): void {
   const result = database
-    .prepare<[number, number]>(
-      'DELETE FROM project_expenses WHERE id = ? AND project_id = ?'
-    )
+    .prepare<[number, number]>('DELETE FROM project_expenses WHERE id = ? AND project_id = ?')
     .run(id, projectId)
   if (result.changes === 0) {
     throw new Error('A despesa não foi encontrada neste projeto.')

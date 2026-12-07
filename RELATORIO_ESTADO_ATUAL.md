@@ -1,4 +1,5 @@
 # Relatório de Estado do Projeto — Gestor de Projetos Desktop
+
 **Destino:** DeepSeek — orientação dos próximos passos  
 **Gerado em:** 2025 · Branch: `master` · Versão: `1.0.0`  
 **Método:** leitura integral de todos os arquivos-fonte, migrações SQL, IPC, preload, renderer, hooks, utils, shared types e histórico git.  
@@ -8,20 +9,21 @@
 
 ## 1. Stack e Infraestrutura
 
-| Camada | Tecnologia |
-|---|---|
-| Runtime | Electron ^44 + electron-vite ^6 |
-| UI | React 19 + TypeScript strict |
-| Banco | SQLite via better-sqlite3 ^13 |
-| HTTP | axios ^1 |
-| PDF | pdfkit |
-| Gráficos | Recharts |
-| CSS | CSS puro (sem Tailwind/shadcn — AGENTS.md diverge da realidade) |
-| Fonte | Inter (Google Fonts) |
-| Qualidade | ESLint + Prettier + Vitest (testes parciais) |
-| Build | electron-builder (win NSIS / mac dmg / linux AppImage) |
+| Camada    | Tecnologia                                                      |
+| --------- | --------------------------------------------------------------- |
+| Runtime   | Electron ^44 + electron-vite ^6                                 |
+| UI        | React 19 + TypeScript strict                                    |
+| Banco     | SQLite via better-sqlite3 ^13                                   |
+| HTTP      | axios ^1                                                        |
+| PDF       | pdfkit                                                          |
+| Gráficos  | Recharts                                                        |
+| CSS       | CSS puro (sem Tailwind/shadcn — AGENTS.md diverge da realidade) |
+| Fonte     | Inter (Google Fonts)                                            |
+| Qualidade | ESLint + Prettier + Vitest (testes parciais)                    |
+| Build     | electron-builder (win NSIS / mac dmg / linux AppImage)          |
 
 **Regras do projeto (AGENTS.md):**
+
 - Código/variáveis/comentários: inglês
 - UI e mensagens ao usuário: português do Brasil
 - Tabelas/colunas do banco: inglês, snake_case
@@ -53,17 +55,17 @@ Shared (src/shared/*.ts): tipos puros entre main e renderer
 
 ## 3. Banco de Dados — Migrações
 
-| Migração | Conteúdo |
-|---|---|
-| `001_init.sql` | Tabela `projects` |
-| `002_collaborators.sql` | Tabela `collaborators` |
-| `003_project_workspace.sql` | `project_collaborators`, `meeting_reports`, `daily_activities`, `project_documents`, `project_expenses` |
-| `004_collaborator_tasks.sql` | `collaborator_tasks` |
-| `005_quotations.sql` | `quotations` |
-| `007_activity_hours.sql` | `ALTER` em `daily_activities`: colunas `hours_worked`, `hourly_rate_snapshot`, `total_payment` |
-| `008_project_events.sql` | `project_events` (agenda: reunião, prazo, entrega) |
-| `009_global_search.sql` | FTS5 virtual tables para busca global + tabela `gerenciador1` (etapa burocrática) + triggers de sincronização |
-| `010_expense_documents.sql` | `ALTER` em `project_documents`: coluna `expense_id` (FK → `project_expenses`) |
+| Migração                     | Conteúdo                                                                                                      |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `001_init.sql`               | Tabela `projects`                                                                                             |
+| `002_collaborators.sql`      | Tabela `collaborators`                                                                                        |
+| `003_project_workspace.sql`  | `project_collaborators`, `meeting_reports`, `daily_activities`, `project_documents`, `project_expenses`       |
+| `004_collaborator_tasks.sql` | `collaborator_tasks`                                                                                          |
+| `005_quotations.sql`         | `quotations`                                                                                                  |
+| `007_activity_hours.sql`     | `ALTER` em `daily_activities`: colunas `hours_worked`, `hourly_rate_snapshot`, `total_payment`                |
+| `008_project_events.sql`     | `project_events` (agenda: reunião, prazo, entrega)                                                            |
+| `009_global_search.sql`      | FTS5 virtual tables para busca global + tabela `gerenciador1` (etapa burocrática) + triggers de sincronização |
+| `010_expense_documents.sql`  | `ALTER` em `project_documents`: coluna `expense_id` (FK → `project_expenses`)                                 |
 
 **Nota sobre migração 006:** ausente — foi pulada (provavelmente deixada de lado durante desenvolvimento).
 
@@ -97,51 +99,57 @@ schema_migrations(name, applied_at)
 ## 4. Canais IPC — Superfície Completa
 
 ### App-level
-| Canal | Função |
-|---|---|
-| `app:backup-database` | Copia gestor.db para Documents/ com timestamp |
-| `app:global-search` | Busca FTS5 em projetos, documentos, despesas, etapas burocráticas |
+
+| Canal                 | Função                                                            |
+| --------------------- | ----------------------------------------------------------------- |
+| `app:backup-database` | Copia gestor.db para Documents/ com timestamp                     |
+| `app:global-search`   | Busca FTS5 em projetos, documentos, despesas, etapas burocráticas |
 
 ### Projetos
-| Canal | Função |
-|---|---|
-| `projects:list` | Lista todos os projetos |
-| `projects:create` | Cria projeto |
-| `projects:update` | Atualiza projeto |
+
+| Canal             | Função                  |
+| ----------------- | ----------------------- |
+| `projects:list`   | Lista todos os projetos |
+| `projects:create` | Cria projeto            |
+| `projects:update` | Atualiza projeto        |
 
 ### Colaboradores
-| Canal | Função |
-|---|---|
-| `collaborators:list` | Lista todos |
-| `collaborators:create` | Cria colaborador |
+
+| Canal                  | Função               |
+| ---------------------- | -------------------- |
+| `collaborators:list`   | Lista todos          |
+| `collaborators:create` | Cria colaborador     |
 | `collaborators:update` | Atualiza colaborador |
 
 ### Workspace do Projeto
-| Canal | Função |
-|---|---|
-| `project-collaborators:list/assign/create/remove` | Equipe do projeto |
-| `meeting-reports:list/create/update` | Reuniões |
-| `daily-activities:list/create/update/import` | Diário (com importação CSV) |
-| `project-documents:list` | Lista documentos do projeto |
-| `project-documents:list-by-expense` | Lista documentos de uma despesa específica |
-| `project-documents:upload` | Upload via dialog nativo (aceita: PDF, DOC, DOCX, XLS, XLSX, ODT, ODS, PNG, JPG, JPEG, WEBP, GIF, TXT, CSV, ZIP — limite 50 MB) |
-| `project-documents:delete` | Remove registro + arquivo físico |
-| `project-documents:open` | Abre arquivo com shell.openPath (proteção path traversal) |
-| `project-expenses:list/create/update` | Despesas (sem delete) |
-| `collaborator-tasks:list/create/update` | Tarefas por colaborador |
-| `events:list/create/delete` | Agenda (reunião, prazo, entrega) |
+
+| Canal                                             | Função                                                                                                                          |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `project-collaborators:list/assign/create/remove` | Equipe do projeto                                                                                                               |
+| `meeting-reports:list/create/update`              | Reuniões                                                                                                                        |
+| `daily-activities:list/create/update/import`      | Diário (com importação CSV)                                                                                                     |
+| `project-documents:list`                          | Lista documentos do projeto                                                                                                     |
+| `project-documents:list-by-expense`               | Lista documentos de uma despesa específica                                                                                      |
+| `project-documents:upload`                        | Upload via dialog nativo (aceita: PDF, DOC, DOCX, XLS, XLSX, ODT, ODS, PNG, JPG, JPEG, WEBP, GIF, TXT, CSV, ZIP — limite 50 MB) |
+| `project-documents:delete`                        | Remove registro + arquivo físico                                                                                                |
+| `project-documents:open`                          | Abre arquivo com shell.openPath (proteção path traversal)                                                                       |
+| `project-expenses:list/create/update`             | Despesas (sem delete)                                                                                                           |
+| `collaborator-tasks:list/create/update`           | Tarefas por colaborador                                                                                                         |
+| `events:list/create/delete`                       | Agenda (reunião, prazo, entrega)                                                                                                |
 
 ### Cotações
-| Canal | Função |
-|---|---|
-| `quotations:list/create/delete` | CRUD cotações |
-| `quotations:search` | Google Shopping via SerpApi |
-| `quotations:shipping` | Calcula frete via Melhor Envio API v2 |
+
+| Canal                              | Função                                                        |
+| ---------------------------------- | ------------------------------------------------------------- |
+| `quotations:list/create/delete`    | CRUD cotações                                                 |
+| `quotations:search`                | Google Shopping via SerpApi                                   |
+| `quotations:shipping`              | Calcula frete via Melhor Envio API v2                         |
 | `quotations:shipping-mercadolivre` | Frete nativo do Mercado Livre (scraping da página do anúncio) |
 
 ### Relatórios
-| Canal | Função |
-|---|---|
+
+| Canal              | Função                                    |
+| ------------------ | ----------------------------------------- |
 | `reports:generate` | Gera PDF com pdfkit → salvo em Documents/ |
 
 ---
@@ -149,32 +157,38 @@ schema_migrations(name, applied_at)
 ## 5. Funcionalidades Implementadas (por aba)
 
 ### Aba Resumo (`ProjectDashboardTab`)
+
 - Cards: Investimento total, Gastos totais, Custo de mão de obra, Horas trabalhadas
 - Gráfico de pizza: composição de custos (Recharts)
 - Gráfico de barras: despesas por mês (Recharts)
 - Botão "Gerar Relatório PDF" → pdfkit → salvo em Documents/
 
 ### Aba Equipe (`ProjectTeamTab` + `CollaboratorProjectArea`)
+
 - Adicionar/remover colaboradores ao projeto
 - Criar novo colaborador diretamente do projeto
 - Por colaborador: registros diários (com horas trabalhadas + taxa snapshot), tarefas
 - Importação de atividades via CSV (até 500 linhas, skip de duplicatas)
 
 ### Aba Reuniões (`MeetingReportsTab`)
+
 - CRUD de relatórios de reuniões (data, título, texto livre)
 
 ### Aba Agenda (`ProjectAgendaTab`)
+
 - Calendário mensal interativo
 - Eventos por tipo: reunião, prazo, entrega
 - Dots coloridos nos dias com eventos
 - CRUD de eventos (título, descrição, data, hora, tipo)
 
 ### Aba Diário (`DailyLogTab`)
+
 - Registros diários de atividades (data, colaborador opcional, descrição, horas)
 - Filtro por colaborador
 - Upload de documentos vinculados a atividades (mesmos tipos do expense_documents)
 
 ### Aba Despesas (`ProjectExpensesTab`)
+
 - CRUD de despesas (insumo / trabalhador terceiro)
 - Integração com cotação: produto selecionado em Cotações preenche rascunho de despesa
 - Cálculo de frete (Melhor Envio ou Mercado Livre nativo) embutido no fluxo
@@ -183,6 +197,7 @@ schema_migrations(name, applied_at)
   - Abrir / Remover documentos por despesa
 
 ### Aba Cotações de Peças (`PartQuotationsTab`)
+
 - Busca de produtos via Google Shopping (SerpApi)
 - Detecção automática de Mercado Livre vs. outros e-commerces
 - Cálculo de frete: Melhor Envio (CEP + dimensões) ou Mercado Envios (URL do anúncio)
@@ -195,6 +210,7 @@ schema_migrations(name, applied_at)
 ## 6. Serviços Externos
 
 ### Melhor Envio (sandbox/production)
+
 - Endpoint: `POST /api/v2/me/shipment/calculate`
 - Auth: Bearer token via `MELHOR_ENVIO_TOKEN` (.env)
 - Env: `MELHOR_ENVIO_ENV=sandbox|production`
@@ -202,10 +218,12 @@ schema_migrations(name, applied_at)
 - Validação de CEP, dimensões, peso; timeout 20 s; sem retry; sem cache
 
 ### Mercado Livre
+
 - Lê preço atual e opções de Mercado Envios diretamente da URL do anúncio
 - Detectado automaticamente quando store contém "mercado livre/mercadolivre"
 
 ### SerpApi (Google Shopping)
+
 - `SERPAPI_KEY` em .env
 - Busca por nome de produto, retorna até 30 resultados ordenados por preço
 - Extrai: título, preço, loja, link, thumbnail
@@ -233,20 +251,21 @@ schema_migrations(name, applied_at)
 
 ## 9. Tipos Compartilhados (src/shared/)
 
-| Arquivo | Tipos principais |
-|---|---|
-| `project.ts` | `Project`, `AppApi` |
-| `collaborator.ts` | `Collaborator`, `CreateCollaboratorInput`, `UpdateCollaboratorInput` |
+| Arquivo                | Tipos principais                                                                                                                                                                                                               |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `project.ts`           | `Project`, `AppApi`                                                                                                                                                                                                            |
+| `collaborator.ts`      | `Collaborator`, `CreateCollaboratorInput`, `UpdateCollaboratorInput`                                                                                                                                                           |
 | `project-workspace.ts` | `ProjectCollaborator`, `MeetingReport`, `DailyActivity` (com horas/pagamento), `ProjectDocument` (com `expense_id`), `ProjectExpense`, `CollaboratorTask`, `ProjectEvent`, `DeleteProjectDocumentInput`, `ProjectWorkspaceApi` |
-| `quotation.ts` | `ShippingRequest`, `ShippingOption`, `Quotation`, `ProductSearchResult`, `MercadoLivreShippingRequest`, `MercadoLivreShippingQuote`, `QuotationsApi` |
-| `project-report.ts` | `ProjectReportData`, `GenerateProjectReportInput` |
-| `global-search.ts` | `GlobalSearchResults`, `GlobalSearchMatch` |
+| `quotation.ts`         | `ShippingRequest`, `ShippingOption`, `Quotation`, `ProductSearchResult`, `MercadoLivreShippingRequest`, `MercadoLivreShippingQuote`, `QuotationsApi`                                                                           |
+| `project-report.ts`    | `ProjectReportData`, `GenerateProjectReportInput`                                                                                                                                                                              |
+| `global-search.ts`     | `GlobalSearchResults`, `GlobalSearchMatch`                                                                                                                                                                                     |
 
 ---
 
 ## 10. Lacunas e Problemas Conhecidos
 
 ### Críticos
+
 1. **Token Melhor Envio expirado** — retorna 401 nos dois ambientes. Usuário precisa gerar novo token em sandbox.melhorenvio.com.br e atualizar `.env`.
 2. **`gerenciador1`** — nome de tabela ruim para "etapas burocráticas". Funciona, mas é confuso para manutenção.
 3. **Sem delete de despesas** — apenas create/update. Usuário não consegue remover uma despesa errada.
@@ -254,6 +273,7 @@ schema_migrations(name, applied_at)
 5. **Sem delete de colaboradores** — apenas create/update/is_active.
 
 ### Funcionais
+
 6. **Sem edição de quotations** — só criação e exclusão. Status nunca muda de `'quoted'`.
 7. **`status` de projetos inconsistente** — schema default `'active'`, UI usa `'Ativo'`/`'Pausado'`/`'Concluído'`. Sem CHECK constraint, sem migração normalizando dados antigos.
 8. **Relatório PDF incompleto** — não inclui cotações, documentos, eventos da agenda, tarefas, equipe.
@@ -264,6 +284,7 @@ schema_migrations(name, applied_at)
 13. **Sem confirmação antes de excluir documentos** — o `window.confirm` está no componente, mas sem modal nativo da aplicação.
 
 ### Técnicos
+
 14. **`expense_id` na coluna `project_documents`** — adicionado via ALTER (migração 010), mas documentos anteriores (vinculados a atividades) ficam com `expense_id = NULL`. A listagem geral (`:list`) retorna todos; `:list-by-expense` retorna apenas os vinculados. Sem separação visual entre "documentos de atividade" e "documentos de despesa" na aba Diário.
 15. **Sem transação ligando `quotations` + `project_expenses`** — os dois registros são criados em chamadas IPC separadas; se a segunda falhar, a cotação fica salva sem despesa correspondente.
 16. **`shipping_cost` não verificado** — main aceita qualquer valor `>= 0` vindo do renderer; não há prova de que o valor veio de `quotations:shipping`.
@@ -364,13 +385,13 @@ Arquivos `.env` são excluídos pelo electron-builder e ignorados pelo git.
 
 ## 13. Roadmap Original (AGENTS.md) vs. Realidade
 
-| Fase | AGENTS.md | Implementado |
-|---|---|---|
-| Fase 0 | CRUD Projetos | ✅ create/update (sem delete) |
-| Fase 1 | Colaboradores e Atividades | ✅ completo + horas/pagamento + importação CSV |
-| Fase 2 | Despesas e Documentos | ✅ despesas + documentos vinculados a despesas e atividades |
+| Fase   | AGENTS.md                                      | Implementado                                                                                                                  |
+| ------ | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Fase 0 | CRUD Projetos                                  | ✅ create/update (sem delete)                                                                                                 |
+| Fase 1 | Colaboradores e Atividades                     | ✅ completo + horas/pagamento + importação CSV                                                                                |
+| Fase 2 | Despesas e Documentos                          | ✅ despesas + documentos vinculados a despesas e atividades                                                                   |
 | Fase 3 | Links de pesquisa, Etapas burocráticas, Agenda | ⚠️ Agenda ✅, Cotações ✅, Etapas burocráticas ⚠️ (implementado no banco/busca, sem UI dedicada além do campo `gerenciador1`) |
-| Fase 4 | Relatórios em PDF | ✅ parcial (financeiro + atividades; falta cotações, equipe, agenda) |
+| Fase 4 | Relatórios em PDF                              | ✅ parcial (financeiro + atividades; falta cotações, equipe, agenda)                                                          |
 
 ---
 

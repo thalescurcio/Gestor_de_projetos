@@ -1,5 +1,7 @@
 out
 dist
+coverage
+.codex_pessoal
 pnpm-lock.yaml
 LICENSE.md
 tsconfig.json
