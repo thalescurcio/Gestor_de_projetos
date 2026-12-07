@@ -76,6 +76,29 @@ export function registerProjectExpenseHandlers(database: Database.Database): voi
     if (result.changes === 0) throw new Error('A despesa não foi encontrada.')
     return getProjectExpense(database, input.project_id, value.id)
   })
+
+  ipcMain.handle('project-expenses:delete', (_event, value: unknown): void => {
+    const input = asRecord(value)
+    if (!input) throw new Error('Os dados da despesa são inválidos.')
+    const id = requireId(input.id, 'despesa')
+    const projectId = requireId(input.project_id, 'projeto')
+    deleteProjectExpense(database, id, projectId)
+  })
+}
+
+export function deleteProjectExpense(
+  database: Database.Database,
+  id: number,
+  projectId: number
+): void {
+  const result = database
+    .prepare<[number, number]>(
+      'DELETE FROM project_expenses WHERE id = ? AND project_id = ?'
+    )
+    .run(id, projectId)
+  if (result.changes === 0) {
+    throw new Error('A despesa não foi encontrada neste projeto.')
+  }
 }
 
 function isProjectExpenseInput(value: unknown): value is ProjectExpenseInput {

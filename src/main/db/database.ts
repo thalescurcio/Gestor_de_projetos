@@ -12,6 +12,8 @@ import activityHoursMigration from './migrations/007_activity_hours.sql?raw'
 import projectEventsMigration from './migrations/008_project_events.sql?raw'
 import globalSearchMigration from './migrations/009_global_search.sql?raw'
 import expenseDocumentsMigration from './migrations/010_expense_documents.sql?raw'
+import renameBureaucraticMigration from './migrations/011_rename_bureaucratic.sql?raw'
+import normalizeProjectStatusMigration from './migrations/012_normalize_project_status.sql?raw'
 
 const migrations = [
   { name: '001_init.sql', sql: initialMigration },
@@ -22,7 +24,9 @@ const migrations = [
   { name: '007_activity_hours.sql', sql: activityHoursMigration },
   { name: '008_project_events.sql', sql: projectEventsMigration },
   { name: '009_global_search.sql', sql: globalSearchMigration },
-  { name: '010_expense_documents.sql', sql: expenseDocumentsMigration }
+  { name: '010_expense_documents.sql', sql: expenseDocumentsMigration },
+  { name: '011_rename_bureaucratic.sql', sql: renameBureaucraticMigration },
+  { name: '012_normalize_project_status.sql', sql: normalizeProjectStatusMigration }
 ]
 
 export function initializeDatabase(): Database.Database {

@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { CollaboratorsPage } from './components/CollaboratorsPage'
 import { ProjectWorkspace, type ProjectWorkspaceTab } from './components/ProjectWorkspace'
 import { ProjectFormDialog } from './components/ProjectFormDialog'
 import { GlobalSearch } from './components/GlobalSearch'
@@ -7,11 +6,8 @@ import { useProjects } from './hooks/useProjects'
 import { formatProjectStatus, formatTimestampBR } from './utils/formatters'
 import type { Project } from '../../shared/project'
 
-type AppSection = 'projects' | 'collaborators'
-
 function App(): React.JSX.Element {
   const { projects, isLoading, isSaving, error, createProject, updateProject } = useProjects()
-  const [activeSection, setActiveSection] = useState<AppSection>('projects')
   const [isBackingUp, setIsBackingUp] = useState(false)
   const [backupMessage, setBackupMessage] = useState<{
     type: 'success' | 'error'
@@ -30,7 +26,6 @@ function App(): React.JSX.Element {
   async function handleBackup(): Promise<void> {
     setIsBackingUp(true)
     setBackupMessage(null)
-
     try {
       const saved = await window.api.backupDatabase()
       if (saved) {
@@ -66,12 +61,8 @@ function App(): React.JSX.Element {
           <header className="page-header">
             <div>
               <p className="page-eyebrow">Gestão de projetos</p>
-              <h1>{activeSection === 'projects' ? 'Projetos' : 'Colaboradores'}</h1>
-              <p className="page-description">
-                {activeSection === 'projects'
-                  ? 'Acompanhe os projetos cadastrados.'
-                  : 'Gerencie os colaboradores disponíveis para os projetos.'}
-              </p>
+              <h1>Projetos</h1>
+              <p className="page-description">Acompanhe os projetos cadastrados.</p>
             </div>
             <div className="page-header-actions">
               <button
@@ -82,23 +73,19 @@ function App(): React.JSX.Element {
               >
                 {isBackingUp ? 'Salvando...' : 'Fazer Backup'}
               </button>
-              {activeSection === 'projects' && (
-                <span className="project-count" aria-label={`${projects.length} projetos`}>
-                  {projects.length}
-                </span>
-              )}
-              {activeSection === 'projects' && (
-                <button
-                  className="primary-button new-project-button"
-                  type="button"
-                  onClick={() => {
-                    setProjectToEdit(null)
-                    setIsFormOpen(true)
-                  }}
-                >
-                  Novo Projeto
-                </button>
-              )}
+              <span className="project-count" aria-label={`${projects.length} projetos`}>
+                {projects.length}
+              </span>
+              <button
+                className="primary-button"
+                type="button"
+                onClick={() => {
+                  setProjectToEdit(null)
+                  setIsFormOpen(true)
+                }}
+              >
+                Novo Projeto
+              </button>
             </div>
           </header>
 
@@ -111,104 +98,83 @@ function App(): React.JSX.Element {
             </p>
           )}
 
-          <nav className="workspace-tabs app-tabs" aria-label="Seções principais">
-            <button
-              type="button"
-              aria-pressed={activeSection === 'projects'}
-              onClick={() => setActiveSection('projects')}
-            >
-              Projetos
-            </button>
-            <button
-              type="button"
-              aria-pressed={activeSection === 'collaborators'}
-              onClick={() => setActiveSection('collaborators')}
-            >
-              Colaboradores
-            </button>
-          </nav>
+          <section className="projects-panel" aria-labelledby="projects-heading">
+            <div className="panel-heading">
+              <h2 id="projects-heading">Todos os projetos</h2>
+            </div>
 
-          {activeSection === 'collaborators' ? (
-            <CollaboratorsPage />
-          ) : (
-            <section className="projects-panel" aria-labelledby="projects-heading">
-              <div className="panel-heading">
-                <h2 id="projects-heading">Todos os projetos</h2>
-              </div>
-
-              {isLoading ? (
-                <p className="notice" role="status">
-                  Carregando projetos...
-                </p>
-              ) : error ? (
-                <p className="notice error-notice" role="alert">
-                  Não foi possível carregar os projetos: {error}
-                </p>
-              ) : projects.length === 0 ? (
-                <p className="notice empty-notice">Nenhum projeto cadastrado</p>
-              ) : (
-                <div className="table-wrapper">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th scope="col">Nome</th>
-                        <th scope="col">Descrição</th>
-                        <th scope="col">Status</th>
-                        <th scope="col">Criado em</th>
-                        <th scope="col">Atualizado em</th>
-                        <th scope="col">Ações</th>
+            {isLoading ? (
+              <p className="notice" role="status">
+                Carregando projetos...
+              </p>
+            ) : error ? (
+              <p className="notice error-notice" role="alert">
+                Não foi possível carregar os projetos: {error}
+              </p>
+            ) : projects.length === 0 ? (
+              <p className="notice empty-notice">Nenhum projeto cadastrado</p>
+            ) : (
+              <div className="table-wrapper">
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">Nome</th>
+                      <th scope="col">Descrição</th>
+                      <th scope="col">Status</th>
+                      <th scope="col">Criado em</th>
+                      <th scope="col">Atualizado em</th>
+                      <th scope="col">Ações</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {projects.map((project) => (
+                      <tr key={project.id}>
+                        <th scope="row">{project.name}</th>
+                        <td>{project.description || '—'}</td>
+                        <td>
+                          <span className="status-value">
+                            {formatProjectStatus(project.status)}
+                          </span>
+                        </td>
+                        <td>{formatTimestampBR(project.created_at)}</td>
+                        <td>{formatTimestampBR(project.updated_at)}</td>
+                        <td>
+                          <div className="table-actions">
+                            <button
+                              className="primary-button"
+                              type="button"
+                              onClick={() => openProjectWorkspace(project, 'dashboard')}
+                            >
+                              Abrir
+                            </button>
+                            <button
+                              className="secondary-button"
+                              type="button"
+                              onClick={() => {
+                                setProjectToEdit(project)
+                                setIsFormOpen(true)
+                              }}
+                            >
+                              Editar
+                            </button>
+                          </div>
+                        </td>
                       </tr>
-                    </thead>
-                    <tbody>
-                      {projects.map((project) => (
-                        <tr key={project.id}>
-                          <th scope="row">{project.name}</th>
-                          <td>{project.description || '—'}</td>
-                          <td>
-                            <span className="status-value">
-                              {formatProjectStatus(project.status)}
-                            </span>
-                          </td>
-                          <td>{formatTimestampBR(project.created_at)}</td>
-                          <td>{formatTimestampBR(project.updated_at)}</td>
-                          <td>
-                            <div className="table-actions">
-                              <button
-                                className="primary-button"
-                                type="button"
-                                onClick={() => openProjectWorkspace(project, 'dashboard')}
-                              >
-                                Abrir
-                              </button>
-                              <button
-                                className="secondary-button"
-                                type="button"
-                                onClick={() => {
-                                  setProjectToEdit(project)
-                                  setIsFormOpen(true)
-                                }}
-                              >
-                                Editar
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
 
-              {isFormOpen && (
-                <ProjectFormDialog
-                  isSaving={isSaving}
-                  project={projectToEdit ?? undefined}
-                  onClose={closeForm}
-                  onSave={(input) => ('id' in input ? updateProject(input) : createProject(input))}
-                />
-              )}
-            </section>
-          )}
+            {isFormOpen && (
+              <ProjectFormDialog
+                isSaving={isSaving}
+                project={projectToEdit ?? undefined}
+                onClose={closeForm}
+                onSave={(input) => ('id' in input ? updateProject(input) : createProject(input))}
+              />
+            )}
+          </section>
         </>
       )}
     </main>

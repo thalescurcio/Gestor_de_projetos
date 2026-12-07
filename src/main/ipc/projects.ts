@@ -6,7 +6,7 @@ import type {
   ProjectStatus,
   UpdateProjectInput
 } from '../../shared/project'
-import { asRecord, isPositiveId } from '../utils/validation'
+import { asRecord, isPositiveId, requireId } from '../utils/validation'
 
 export function registerProjectsHandlers(database: Database.Database): void {
   ipcMain.handle('projects:list', (): Project[] =>
@@ -92,6 +92,20 @@ export function registerProjectsHandlers(database: Database.Database): void {
 
     return project
   })
+
+  ipcMain.handle('projects:delete', (_event, value: unknown): void => {
+    const id = requireId(value, 'projeto')
+    deleteProject(database, id)
+  })
+}
+
+export function deleteProject(database: Database.Database, id: number): void {
+  const result = database
+    .prepare<[number]>('DELETE FROM projects WHERE id = ?')
+    .run(id)
+  if (result.changes === 0) {
+    throw new Error('O projeto não foi encontrado.')
+  }
 }
 
 function isCreateProjectInput(value: unknown): value is CreateProjectInput {
