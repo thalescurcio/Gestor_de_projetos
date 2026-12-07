@@ -30,7 +30,13 @@ for (const [source, destination] of rendererAssets) {
 
 export default defineConfig({
   main: {},
-  preload: {},
+  preload: {
+    build: {
+      // Sandboxed preloads cannot require packages from node_modules;
+      // bundle @electron-toolkit/preload into the preload output instead.
+      externalizeDeps: false
+    }
+  },
   renderer: {
     publicDir: rendererPublicDir,
     resolve: {
