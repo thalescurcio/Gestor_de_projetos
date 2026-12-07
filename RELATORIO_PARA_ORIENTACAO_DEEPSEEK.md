@@ -6,7 +6,7 @@
 
 > **Instrução ao DeepSeek:** este relatório descreve um aplicativo desktop em desenvolvimento ativo. Ao final dele há uma seção de limitações/dívidas técnicas conhecidas e um menu de possíveis próximos passos. Avalie as opções, priorize o que faz mais sentido (ordenado por risco/benefício) e faça perguntas onde houver ambiguidade. Considere que o usuário é desenvolvedor solo, no Windows, e que o app ainda é de uso pessoal/local.
 >
-> **Atualização (07/12/2026, posterior à geração deste texto):** os itens 9.1 (correção da busca global + migration 014), 9.2 (aba "Burocrático" restaurada com CRUD completo) e 9.3 parcialmente (backup completo em ZIP com banco + anexos; **restore ainda não implementado**) foram implementados e commitados. A suíte passou de 95 para **103 testes**. A seção 9 foi mantida como histórico/divergências restantes.
+> **Atualização (07/12/2026, posterior à geração deste texto):** foram implementados e commitados: 9.1 (correção da busca global + migration 014), 9.2 (aba "Burocrático" restaurada com CRUD completo), 9.3 (backup completo em ZIP **e fluxo de restore** com validação, cópia de segurança e reinicialização), 9.4 (exclusão de projeto pela UI com limpeza das pastas de anexos), 9.5 parcialmente (`sandbox: true` no Electron), 9.9 (formatação Prettier normalizada — lint sem avisos) e 9.10 parcialmente (CI no GitHub Actions com typecheck/test/build). A suíte passou de 95 para **107 testes**. A seção 9 foi mantida como histórico; usar esta nota como estado atual.
 
 ---
 
