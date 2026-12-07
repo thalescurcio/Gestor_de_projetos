@@ -229,6 +229,38 @@ export interface DeleteProjectReferenceInput {
   project_id: number
 }
 
+// ─── Bureaucratic Steps ───────────────────────────────────────────────────
+
+export type BureaucraticStepStatus = 'pending' | 'in_progress' | 'completed'
+
+export interface BureaucraticStep {
+  id: number
+  project_id: number
+  title: string
+  description: string
+  status: BureaucraticStepStatus
+  due_date: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface BureaucraticStepInput {
+  project_id: number
+  title: string
+  description: string
+  status: BureaucraticStepStatus
+  due_date: string | null
+}
+
+export interface UpdateBureaucraticStepInput extends BureaucraticStepInput {
+  id: number
+}
+
+export interface DeleteBureaucraticStepInput {
+  id: number
+  project_id: number
+}
+
 export interface ProjectWorkspaceApi {
   team: {
     list: (projectId: number) => Promise<ProjectCollaborator[]>
@@ -277,5 +309,11 @@ export interface ProjectWorkspaceApi {
     attachDocument: (input: AttachProjectReferenceDocumentInput) => Promise<ProjectReference>
     delete: (input: DeleteProjectReferenceInput) => Promise<void>
     open: (referenceId: number) => Promise<void>
+  }
+  bureaucracy: {
+    list: (projectId: number) => Promise<BureaucraticStep[]>
+    create: (input: BureaucraticStepInput) => Promise<BureaucraticStep>
+    update: (input: UpdateBureaucraticStepInput) => Promise<BureaucraticStep>
+    delete: (input: DeleteBureaucraticStepInput) => Promise<void>
   }
 }

@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3'
 import { registerDailyActivityHandlers } from './workspace/activities'
+import { registerBureaucraticStepHandlers } from './workspace/bureaucracy'
 import { registerProjectExpenseHandlers } from './workspace/expenses'
 import { registerMeetingReportHandlers } from './workspace/meetings'
 import { registerProjectReferenceHandlers } from './workspace/references'
@@ -15,4 +16,5 @@ export function registerProjectWorkspaceHandlers(database: Database.Database): v
   registerProjectEventHandlers(database)
   registerCollaboratorTaskHandlers(database)
   registerProjectReferenceHandlers(database)
+  registerBureaucraticStepHandlers(database)
 }

@@ -2343,3 +2343,67 @@ tbody td {
     min-width: 6.5em;
   }
 }
+
+/* ─── Bureaucracy Checklist ──────────────────────────────────────────── */
+.bureaucracy-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 22px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-muted);
+}
+
+.bureaucracy-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.bureaucracy-count {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  margin-right: 4px;
+}
+
+.bureaucracy-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.bureaucracy-filter select,
+.bureaucracy-item-actions select {
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.bureaucracy-item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+  .bureaucracy-list li {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .bureaucracy-item-actions {
+    justify-content: flex-end;
+  }
+}

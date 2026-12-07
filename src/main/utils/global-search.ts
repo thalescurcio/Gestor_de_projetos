@@ -59,12 +59,12 @@ const searchQuery = `
     SELECT 'bureaucraticStep' AS result_type, s.id AS result_id, s.title AS title,
            p.id AS project_id, p.name AS project_name, p.description AS project_description,
            p.status AS project_status, p.created_at AS project_created_at,
-           p.updated_at AS project_updated_at, gerenciador1_search_fts.rank AS rank
-    FROM gerenciador1_search_fts
-    JOIN gerenciador1 s ON s.id = gerenciador1_search_fts.rowid
+           p.updated_at AS project_updated_at, bureaucratic_steps_search_fts.rank AS rank
+    FROM bureaucratic_steps_search_fts
+    JOIN bureaucratic_steps s ON s.id = bureaucratic_steps_search_fts.rowid
     JOIN projects p ON p.id = s.project_id
-    WHERE gerenciador1_search_fts MATCH ?
-    ORDER BY gerenciador1_search_fts.rank
+    WHERE bureaucratic_steps_search_fts MATCH ?
+    ORDER BY bureaucratic_steps_search_fts.rank
     LIMIT ?
   )
 `

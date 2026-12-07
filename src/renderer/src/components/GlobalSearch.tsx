@@ -115,7 +115,7 @@ export function GlobalSearch({ onNavigate }: GlobalSearchProps): React.JSX.Eleme
       {
         label: 'Checklist burocrático',
         options: createOptions(
-          results.bureaucraticSteps.map((match) => ({ ...match, tab: 'dashboard' })),
+          results.bureaucraticSteps.map((match) => ({ ...match, tab: 'bureaucracy' })),
           'bureaucratic-step'
         )
       }

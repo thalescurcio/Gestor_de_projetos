@@ -15,6 +15,7 @@ import expenseDocumentsMigration from './migrations/010_expense_documents.sql?ra
 import renameBureaucraticMigration from './migrations/011_rename_bureaucratic.sql?raw'
 import normalizeProjectStatusMigration from './migrations/012_normalize_project_status.sql?raw'
 import projectReferencesMigration from './migrations/013_project_references.sql?raw'
+import restoreProjectsSearchTriggersMigration from './migrations/014_restore_projects_search_triggers.sql?raw'
 
 const migrations = [
   { name: '001_init.sql', sql: initialMigration },
@@ -28,7 +29,8 @@ const migrations = [
   { name: '010_expense_documents.sql', sql: expenseDocumentsMigration },
   { name: '011_rename_bureaucratic.sql', sql: renameBureaucraticMigration },
   { name: '012_normalize_project_status.sql', sql: normalizeProjectStatusMigration },
-  { name: '013_project_references.sql', sql: projectReferencesMigration }
+  { name: '013_project_references.sql', sql: projectReferencesMigration },
+  { name: '014_restore_projects_search_triggers.sql', sql: restoreProjectsSearchTriggersMigration }
 ]
 
 export function initializeDatabase(): Database.Database {

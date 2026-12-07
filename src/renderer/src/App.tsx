@@ -29,7 +29,10 @@ function App(): React.JSX.Element {
     try {
       const saved = await window.api.backupDatabase()
       if (saved) {
-        setBackupMessage({ type: 'success', text: 'Backup salvo com sucesso!' })
+        setBackupMessage({
+          type: 'success',
+          text: 'Backup completo (arquivo ZIP) gerado com sucesso!'
+        })
       }
     } catch (backupError) {
       const message =

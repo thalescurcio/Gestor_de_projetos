@@ -9,6 +9,7 @@ import { ProjectExpensesTab } from './project-workspace/ProjectExpensesTab'
 import { ProjectAgendaTab } from './project-workspace/ProjectAgendaTab'
 import { PartQuotationsTab } from './project-workspace/PartQuotationsTab'
 import { ProjectDocumentsTab } from './project-workspace/ProjectDocumentsTab'
+import { ProjectBureaucracyTab } from './project-workspace/ProjectBureaucracyTab'
 import { ProjectTeamTab } from './project-workspace/ProjectTeamTab'
 import type { ProductSearchResult } from '../../../shared/quotation'
 
@@ -20,6 +21,7 @@ export type ProjectWorkspaceTab =
   | 'daily-log'
   | 'expenses'
   | 'documents'
+  | 'bureaucracy'
   | 'quotations'
 
 interface ProjectWorkspaceProps {
@@ -37,6 +39,7 @@ const tabs: { id: ProjectWorkspaceTab; label: string }[] = [
   { id: 'daily-log', label: 'Diário' },
   { id: 'expenses', label: 'Despesas' },
   { id: 'documents', label: 'Documentos' },
+  { id: 'bureaucracy', label: 'Burocrático' },
   { id: 'quotations', label: 'Cotações de Peças' }
 ]
 
@@ -182,6 +185,16 @@ export function ProjectWorkspace({
               onAddLink={workspace.addReferenceLink}
               onDelete={workspace.deleteReference}
               onOpen={workspace.openReference}
+            />
+          )}
+          {activeTab === 'bureaucracy' && (
+            <ProjectBureaucracyTab
+              projectId={project.id}
+              steps={workspace.bureaucraticSteps}
+              isSaving={workspace.isSaving}
+              onCreate={workspace.createBureaucraticStep}
+              onUpdate={workspace.updateBureaucraticStep}
+              onDelete={workspace.deleteBureaucraticStep}
             />
           )}
           {activeTab === 'quotations' && (

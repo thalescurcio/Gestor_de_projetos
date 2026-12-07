@@ -1,6 +1,9 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import globalSearchMigration from '../db/migrations/009_global_search.sql?raw'
+import renameBureaucraticMigration from '../db/migrations/011_rename_bureaucratic.sql?raw'
 import { searchGlobalDatabase } from './global-search'
 
 describe('searchGlobalDatabase', () => {
@@ -13,7 +16,7 @@ describe('searchGlobalDatabase', () => {
         id INTEGER PRIMARY KEY,
         name TEXT NOT NULL,
         description TEXT NOT NULL DEFAULT '',
-        status TEXT NOT NULL DEFAULT 'active',
+        status TEXT NOT NULL DEFAULT 'Ativo',
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       );
@@ -27,21 +30,19 @@ describe('searchGlobalDatabase', () => {
         project_id INTEGER NOT NULL,
         description TEXT NOT NULL
       );
-      CREATE TABLE gerenciador1 (
-        id INTEGER PRIMARY KEY,
-        project_id INTEGER NOT NULL,
-        title TEXT NOT NULL
-      );
+    `)
+    database.exec(globalSearchMigration)
+    database.exec(renameBureaucraticMigration)
+    database.exec(`
       INSERT INTO projects (id, name, description, status, created_at, updated_at)
-      VALUES (1, 'Patente de produto', 'Projeto de teste', 'active', '2026-01-01', '2026-01-01');
+      VALUES (1, 'Patente de produto', 'Projeto de teste', 'Ativo', '2026-01-01', '2026-01-01');
       INSERT INTO project_documents (id, project_id, original_name)
       VALUES (1, 1, 'Patente-final.pdf');
       INSERT INTO project_expenses (id, project_id, description)
       VALUES (1, 1, 'Taxa da patente');
-      INSERT INTO gerenciador1 (id, project_id, title)
+      INSERT INTO bureaucratic_steps (id, project_id, title)
       VALUES (1, 1, 'Enviar pedido de patente');
     `)
-    database.exec(globalSearchMigration)
   })
 
   afterEach(() => {
@@ -55,7 +56,7 @@ describe('searchGlobalDatabase', () => {
           id: 1,
           name: 'Patente de produto',
           description: 'Projeto de teste',
-          status: 'active',
+          status: 'Ativo',
           created_at: '2026-01-01',
           updated_at: '2026-01-01'
         }
@@ -102,5 +103,45 @@ describe('searchGlobalDatabase', () => {
 
     expect(searchGlobalDatabase(database, 'patente').projects).toHaveLength(0)
     expect(searchGlobalDatabase(database, 'novo').projects).toHaveLength(1)
+  })
+
+  it('works against the full migrated database schema', () => {
+    const migratedDb = new Database(':memory:')
+    migratedDb.pragma('foreign_keys = ON')
+    try {
+      const migrationsDir = join(__dirname, '..', 'db', 'migrations')
+      const migrationFiles = readdirSync(migrationsDir)
+        .filter((file) => file.endsWith('.sql'))
+        .sort()
+
+      for (const file of migrationFiles) {
+        migratedDb.exec(readFileSync(join(migrationsDir, file), 'utf-8'))
+      }
+
+      const projectResult = migratedDb
+        .prepare(
+          "INSERT INTO projects (name, description, status) VALUES ('Projeto Alvará', '', 'Ativo')"
+        )
+        .run()
+      const projectId = Number(projectResult.lastInsertRowid)
+
+      migratedDb
+        .prepare(
+          "INSERT INTO bureaucratic_steps (project_id, title) VALUES (?, 'Protocolar alvará')"
+        )
+        .run(projectId)
+
+      const searchResult = searchGlobalDatabase(migratedDb, 'alvara')
+      expect(searchResult.projects).toHaveLength(1)
+      expect(searchResult.bureaucraticSteps).toEqual([
+        {
+          id: 1,
+          title: 'Protocolar alvará',
+          project: expect.objectContaining({ id: projectId, name: 'Projeto Alvará' })
+        }
+      ])
+    } finally {
+      migratedDb.close()
+    }
   })
 })

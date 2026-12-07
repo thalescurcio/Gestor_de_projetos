@@ -3,6 +3,8 @@ import type { Collaborator, CreateCollaboratorInput } from '../../../shared/coll
 import type {
   AttachProjectDocumentInput,
   AttachProjectReferenceDocumentInput,
+  BureaucraticStep,
+  BureaucraticStepInput,
   CollaboratorTask,
   CollaboratorTaskInput,
   CreateProjectReferenceLinkInput,
@@ -10,6 +12,7 @@ import type {
   DailyActivityImportInput,
   DailyActivityImportResult,
   DailyActivityInput,
+  DeleteBureaucraticStepInput,
   DeleteProjectDocumentInput,
   DeleteProjectEventInput,
   DeleteProjectReferenceInput,
@@ -22,6 +25,7 @@ import type {
   ProjectReference,
   ProjectExpense,
   ProjectExpenseInput,
+  UpdateBureaucraticStepInput,
   UpdateCollaboratorTaskInput,
   UpdateDailyActivityInput,
   UpdateMeetingReportInput,
@@ -36,6 +40,7 @@ interface UseProjectWorkspaceResult {
   activities: DailyActivity[]
   documents: ProjectDocument[]
   references: ProjectReference[]
+  bureaucraticSteps: BureaucraticStep[]
   expenses: ProjectExpense[]
   tasks: CollaboratorTask[]
   events: ProjectEvent[]
@@ -65,6 +70,9 @@ interface UseProjectWorkspaceResult {
   attachReferenceDocument: (input: AttachProjectReferenceDocumentInput) => Promise<ProjectReference>
   deleteReference: (input: DeleteProjectReferenceInput) => Promise<void>
   openReference: (referenceId: number) => Promise<void>
+  createBureaucraticStep: (input: BureaucraticStepInput) => Promise<BureaucraticStep>
+  updateBureaucraticStep: (input: UpdateBureaucraticStepInput) => Promise<BureaucraticStep>
+  deleteBureaucraticStep: (input: DeleteBureaucraticStepInput) => Promise<void>
 }
 
 function sortByDateDescending<
@@ -111,6 +119,7 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
   const [activities, setActivities] = useState<DailyActivity[]>([])
   const [documents, setDocuments] = useState<ProjectDocument[]>([])
   const [references, setReferences] = useState<ProjectReference[]>([])
+  const [bureaucraticSteps, setBureaucraticSteps] = useState<BureaucraticStep[]>([])
   const [expenses, setExpenses] = useState<ProjectExpense[]>([])
   const [tasks, setTasks] = useState<CollaboratorTask[]>([])
   const [events, setEvents] = useState<ProjectEvent[]>([])
@@ -131,7 +140,8 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
       window.api.projectWorkspace.expenses.list(projectId),
       window.api.projectWorkspace.tasks.list(projectId),
       window.api.projectWorkspace.events.list(projectId),
-      window.api.projectWorkspace.references.list(projectId)
+      window.api.projectWorkspace.references.list(projectId),
+      window.api.projectWorkspace.bureaucracy.list(projectId)
     ])
       .then(
         ([
@@ -143,7 +153,8 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
           loadedExpenses,
           loadedTasks,
           loadedEvents,
-          loadedReferences
+          loadedReferences,
+          loadedBureaucraticSteps
         ]) => {
           if (!isActive) return
           setAllCollaborators(collaborators)
@@ -155,6 +166,7 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
           setTasks(sortTasksByDueDate(loadedTasks))
           setEvents(sortProjectEvents(loadedEvents))
           setReferences(loadedReferences)
+          setBureaucraticSteps(loadedBureaucraticSteps)
         }
       )
       .catch((cause: unknown) => {
@@ -410,6 +422,40 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
     await window.api.projectWorkspace.references.open(referenceId)
   }
 
+  async function createBureaucraticStep(input: BureaucraticStepInput): Promise<BureaucraticStep> {
+    setIsSaving(true)
+    try {
+      const step = await window.api.projectWorkspace.bureaucracy.create(input)
+      setBureaucraticSteps((current) => [step, ...current])
+      return step
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  async function updateBureaucraticStep(
+    input: UpdateBureaucraticStepInput
+  ): Promise<BureaucraticStep> {
+    setIsSaving(true)
+    try {
+      const step = await window.api.projectWorkspace.bureaucracy.update(input)
+      setBureaucraticSteps((current) => current.map((item) => (item.id === step.id ? step : item)))
+      return step
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  async function deleteBureaucraticStep(input: DeleteBureaucraticStepInput): Promise<void> {
+    setIsSaving(true)
+    try {
+      await window.api.projectWorkspace.bureaucracy.delete(input)
+      setBureaucraticSteps((current) => current.filter((step) => step.id !== input.id))
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
   return {
     team,
     availableCollaborators,
@@ -417,6 +463,7 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
     activities,
     documents,
     references,
+    bureaucraticSteps,
     expenses,
     tasks,
     events,
@@ -445,6 +492,9 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
     addReferenceLink,
     attachReferenceDocument,
     deleteReference,
-    openReference
+    openReference,
+    createBureaucraticStep,
+    updateBureaucraticStep,
+    deleteBureaucraticStep
   }
 }

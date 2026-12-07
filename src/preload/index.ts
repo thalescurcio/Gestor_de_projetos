@@ -21,8 +21,11 @@ import type {
 import type {
   AttachProjectDocumentInput,
   AttachProjectReferenceDocumentInput,
+  BureaucraticStep,
+  BureaucraticStepInput,
   CollaboratorTask,
   CollaboratorTaskInput,
+  DeleteBureaucraticStepInput,
   DeleteProjectDocumentInput,
   DeleteProjectEventInput,
   DailyActivity,
@@ -39,6 +42,7 @@ import type {
   ProjectExpenseInput,
   ProjectEvent,
   ProjectEventInput,
+  UpdateBureaucraticStepInput,
   UpdateCollaboratorTaskInput,
   UpdateDailyActivityInput,
   UpdateMeetingReportInput,
@@ -354,6 +358,32 @@ const api: AppApi = {
       },
       open: async (referenceId: number): Promise<void> => {
         await ipcRenderer.invoke('references:open', referenceId)
+      }
+    },
+    bureaucracy: {
+      list: async (projectId: number): Promise<BureaucraticStep[]> => {
+        const steps: unknown = await ipcRenderer.invoke('bureaucracy:list', projectId)
+        if (!isArrayOf(steps, isBureaucraticStep)) {
+          throw new Error('A resposta do IPC bureaucracy:list é inválida.')
+        }
+        return steps
+      },
+      create: async (input: BureaucraticStepInput): Promise<BureaucraticStep> => {
+        const step: unknown = await ipcRenderer.invoke('bureaucracy:create', input)
+        if (!isBureaucraticStep(step)) {
+          throw new Error('A resposta do IPC bureaucracy:create é inválida.')
+        }
+        return step
+      },
+      update: async (input: UpdateBureaucraticStepInput): Promise<BureaucraticStep> => {
+        const step: unknown = await ipcRenderer.invoke('bureaucracy:update', input)
+        if (!isBureaucraticStep(step)) {
+          throw new Error('A resposta do IPC bureaucracy:update é inválida.')
+        }
+        return step
+      },
+      delete: async (input: DeleteBureaucraticStepInput): Promise<void> => {
+        await ipcRenderer.invoke('bureaucracy:delete', input)
       }
     }
   },
@@ -676,6 +706,21 @@ function isProjectReference(value: unknown): value is ProjectReference {
     (r.mime_type === null || typeof r.mime_type === 'string') &&
     (r.file_size === null || (typeof r.file_size === 'number' && Number.isSafeInteger(r.file_size) && r.file_size >= 0)) &&
     typeof r.created_at === 'string'
+  )
+}
+
+function isBureaucraticStep(value: unknown): value is BureaucraticStep {
+  if (typeof value !== 'object' || value === null) return false
+  const step = value as Record<string, unknown>
+  return (
+    isPositiveId(step.id) &&
+    isPositiveId(step.project_id) &&
+    typeof step.title === 'string' &&
+    typeof step.description === 'string' &&
+    (step.status === 'pending' || step.status === 'in_progress' || step.status === 'completed') &&
+    (step.due_date === null || typeof step.due_date === 'string') &&
+    typeof step.created_at === 'string' &&
+    typeof step.updated_at === 'string'
   )
 }
 function isPositiveId(value: unknown): value is number {
