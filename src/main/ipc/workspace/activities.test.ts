@@ -88,6 +88,44 @@ describe('daily activities import IPC', () => {
     })
   })
 
+  it('lists activities ordered by date descending, newest first', () => {
+    const createHandler = ipcHandlers.get('daily-activities:create')
+    const listHandler = ipcHandlers.get('daily-activities:list')
+    if (!createHandler || !listHandler)
+      throw new Error('Os handlers de atividades não foram registrados.')
+
+    const create = (activityDate: string, description: string): unknown =>
+      createHandler(
+        {},
+        {
+          project_id: 1,
+          collaborator_id: 2,
+          activity_date: activityDate,
+          description,
+          hours_worked: 1
+        }
+      )
+
+    create('2026-01-05', 'Primeira semana')
+    create('2026-01-10', 'Entrega inicial')
+    create('2026-01-10', 'Entrega final')
+    create('2025-12-31', 'Encerramento do ano anterior')
+
+    const listed = listHandler({}, 1) as Array<{ activity_date: string; description: string }>
+    expect(listed.map((activity) => activity.description)).toEqual([
+      'Entrega final',
+      'Entrega inicial',
+      'Primeira semana',
+      'Encerramento do ano anterior'
+    ])
+    expect(listed.map((activity) => activity.activity_date)).toEqual([
+      '2026-01-10',
+      '2026-01-10',
+      '2026-01-05',
+      '2025-12-31'
+    ])
+  })
+
   it('rejects invalid rows before creating any records', () => {
     const input = {
       project_id: 1,

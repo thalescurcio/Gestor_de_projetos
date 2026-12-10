@@ -27,6 +27,7 @@ import type {
   CollaboratorTaskInput,
   DeleteBureaucraticStepInput,
   DeleteProjectDocumentInput,
+  DeleteProjectExpenseInput,
   DeleteProjectEventInput,
   DailyActivity,
   DailyActivityImportInput,
@@ -289,6 +290,9 @@ const api: AppApi = {
           throw new Error('A resposta do IPC project-expenses:update é inválida.')
         }
         return expense
+      },
+      delete: async (input: DeleteProjectExpenseInput): Promise<void> => {
+        await ipcRenderer.invoke('project-expenses:delete', input)
       }
     },
     events: {

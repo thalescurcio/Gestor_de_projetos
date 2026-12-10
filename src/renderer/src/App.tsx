@@ -63,12 +63,15 @@ function App(): React.JSX.Element {
     setBackupMessage(null)
     setIsRestoringBackup(true)
     try {
+      // Cancelling the file picker resolves to false (no error); a successful
+      // restore relaunches the app, so resetting here only affects cancellation.
       await window.api.restoreDatabase()
     } catch (restoreError) {
       setBackupMessage({
         type: 'error',
         text: `Não foi possível restaurar o backup: ${restoreError instanceof Error ? restoreError.message : 'erro desconhecido'}`
       })
+    } finally {
       setIsRestoringBackup(false)
     }
   }

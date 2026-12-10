@@ -933,8 +933,7 @@ tbody td {
   gap: 10px;
 }
 
-.inline-assignment select,
-.daily-filter select {
+.inline-assignment select {
   min-height: 40px;
   min-width: 200px;
   padding: 7px 10px;
@@ -948,8 +947,7 @@ tbody td {
   cursor: pointer;
 }
 
-.inline-assignment select:hover,
-.daily-filter select:hover {
+.inline-assignment select:hover {
   border-color: #94a3b8;
 }
 
@@ -1057,15 +1055,28 @@ tbody td {
   gap: 20px;
 }
 
-.daily-filter {
+.daily-activity-filter-bar {
   display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  padding: 16px 22px 0;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 16px 22px 4px;
 }
 
-.daily-filter label {
+.daily-activity-filter-fields {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.daily-activity-filter-fields .form-field {
+  min-width: 180px;
+}
+
+.activity-filter-summary {
+  padding: 8px 22px 0;
   color: var(--text-secondary);
   font-size: 12px;
   font-weight: 600;
@@ -2016,15 +2027,27 @@ tbody td {
     grid-column: auto;
   }
 
-  .daily-filter {
+  .daily-activity-filter-bar {
     align-items: stretch;
     flex-direction: column;
     padding-right: 16px;
     padding-left: 16px;
   }
 
-  .daily-filter select {
+  .daily-activity-filter-fields {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .daily-activity-filter-fields .form-field {
+    flex: 1 1 auto;
+    min-width: 0;
     width: 100%;
+  }
+
+  .activity-filter-summary {
+    padding-right: 16px;
+    padding-left: 16px;
   }
 
   .quotation-search-form,

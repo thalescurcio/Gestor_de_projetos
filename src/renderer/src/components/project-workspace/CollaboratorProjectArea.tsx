@@ -21,6 +21,13 @@ import type {
 } from '../../../../shared/project-workspace'
 import type { ProjectCollaborator } from '../../../../shared/project-workspace'
 import type { DailyActivityImportSource } from '../../utils/daily-activity-import'
+import {
+  filterDailyActivities,
+  summarizeDailyActivities,
+  type ActivityPeriodPreset,
+  type ActivitySortDirection
+} from '../../utils/daily-activity-filter'
+import { DailyActivityFilterBar } from './DailyActivityFilterBar'
 
 interface CollaboratorProjectAreaProps {
   projectId: number
@@ -83,6 +90,13 @@ export function CollaboratorProjectArea({
   const [isReadingActivityFile, setIsReadingActivityFile] = useState(false)
   const [isImportingActivities, setIsImportingActivities] = useState(false)
   const activityImportInput = useRef<HTMLInputElement>(null)
+  const [activityFilterPeriodPreset, setActivityFilterPeriodPreset] =
+    useState<ActivityPeriodPreset>('all')
+  const [activityFilterStartDate, setActivityFilterStartDate] = useState('')
+  const [activityFilterEndDate, setActivityFilterEndDate] = useState('')
+  const [activityFilterSearch, setActivityFilterSearch] = useState('')
+  const [activityFilterSortDirection, setActivityFilterSortDirection] =
+    useState<ActivitySortDirection>('desc')
   const [isTaskFormOpen, setIsTaskFormOpen] = useState(false)
   const [taskTitle, setTaskTitle] = useState('')
   const [taskDescription, setTaskDescription] = useState('')
@@ -91,16 +105,49 @@ export function CollaboratorProjectArea({
   const [editingTask, setEditingTask] = useState<CollaboratorTask | null>(null)
   const [taskError, setTaskError] = useState<string | null>(null)
 
-  const collaboratorActivities = useMemo(
-    () =>
-      activities
-        .filter((activity) => activity.collaborator_id === collaborator.id)
-        .sort(
-          (first, second) =>
-            second.activity_date.localeCompare(first.activity_date) || second.id - first.id
-        ),
+  const collaboratorActivityCount = useMemo(
+    () => activities.filter((activity) => activity.collaborator_id === collaborator.id).length,
     [activities, collaborator.id]
   )
+
+  const collaboratorActivities = useMemo(
+    () =>
+      filterDailyActivities(activities, {
+        collaboratorId: collaborator.id,
+        periodPreset: activityFilterPeriodPreset,
+        customStartDate: activityFilterStartDate,
+        customEndDate: activityFilterEndDate,
+        search: activityFilterSearch,
+        sortDirection: activityFilterSortDirection
+      }),
+    [
+      activities,
+      collaborator.id,
+      activityFilterPeriodPreset,
+      activityFilterStartDate,
+      activityFilterEndDate,
+      activityFilterSearch,
+      activityFilterSortDirection
+    ]
+  )
+
+  const collaboratorActivitySummary = useMemo(
+    () => summarizeDailyActivities(collaboratorActivities),
+    [collaboratorActivities]
+  )
+
+  const hasActiveActivityFilters =
+    activityFilterPeriodPreset !== 'all' ||
+    activityFilterSearch.trim() !== '' ||
+    activityFilterSortDirection !== 'desc'
+
+  function clearActivityFilters(): void {
+    setActivityFilterPeriodPreset('all')
+    setActivityFilterStartDate('')
+    setActivityFilterEndDate('')
+    setActivityFilterSearch('')
+    setActivityFilterSortDirection('desc')
+  }
 
   const collaboratorTasks = useMemo(
     () =>
@@ -554,8 +601,40 @@ export function CollaboratorProjectArea({
           </div>
         </form>
 
+        {collaboratorActivityCount > 0 && (
+          <>
+            <DailyActivityFilterBar
+              idPrefix="collaborator-activity-filter"
+              periodPreset={activityFilterPeriodPreset}
+              onPeriodPresetChange={setActivityFilterPeriodPreset}
+              customStartDate={activityFilterStartDate}
+              customEndDate={activityFilterEndDate}
+              onCustomStartDateChange={setActivityFilterStartDate}
+              onCustomEndDateChange={setActivityFilterEndDate}
+              search={activityFilterSearch}
+              onSearchChange={setActivityFilterSearch}
+              sortDirection={activityFilterSortDirection}
+              onSortDirectionChange={setActivityFilterSortDirection}
+              onClearFilters={hasActiveActivityFilters ? clearActivityFilters : undefined}
+            />
+            {collaboratorActivities.length > 0 && (
+              <p className="activity-filter-summary" role="status">
+                {collaboratorActivitySummary.count}{' '}
+                {collaboratorActivitySummary.count === 1 ? 'atividade' : 'atividades'} ·{' '}
+                {formatHoursWorked(collaboratorActivitySummary.totalHours)}h ·{' '}
+                {formatCurrencyBRL(collaboratorActivitySummary.totalPayment)}
+                {hasActiveActivityFilters ? ' no filtro atual' : ` de ${collaborator.name}`}
+              </p>
+            )}
+          </>
+        )}
+
         {collaboratorActivities.length === 0 ? (
-          <p className="notice empty-notice">Nenhuma atividade registrada para este colaborador.</p>
+          <p className="notice empty-notice">
+            {collaboratorActivityCount === 0
+              ? 'Nenhuma atividade registrada para este colaborador.'
+              : 'Nenhuma atividade encontrada neste filtro. Ajuste o período ou a busca.'}
+          </p>
         ) : (
           <ul className="collaborator-activity-list">
             {collaboratorActivities.map((activity) => (

@@ -16,6 +16,7 @@ import renameBureaucraticMigration from './migrations/011_rename_bureaucratic.sq
 import normalizeProjectStatusMigration from './migrations/012_normalize_project_status.sql?raw'
 import projectReferencesMigration from './migrations/013_project_references.sql?raw'
 import restoreProjectsSearchTriggersMigration from './migrations/014_restore_projects_search_triggers.sql?raw'
+import { applyPendingMigrations } from './migrations-runner'
 
 const migrations = [
   { name: '001_init.sql', sql: initialMigration },
@@ -40,28 +41,7 @@ export function initializeDatabase(): Database.Database {
     database.pragma('journal_mode = WAL')
     database.pragma('busy_timeout = 5000')
     database.pragma('foreign_keys = ON')
-    database.exec(`
-      CREATE TABLE IF NOT EXISTS schema_migrations (
-        name TEXT PRIMARY KEY,
-        applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-      )
-    `)
-
-    const findMigration = database.prepare<[string], { name: string }>(
-      'SELECT name FROM schema_migrations WHERE name = ?'
-    )
-    const recordMigration = database.prepare<[string]>(
-      'INSERT INTO schema_migrations (name) VALUES (?)'
-    )
-
-    for (const migration of migrations) {
-      if (findMigration.get(migration.name)) continue
-
-      database.transaction(() => {
-        database.exec(migration.sql)
-        recordMigration.run(migration.name)
-      })()
-    }
+    applyPendingMigrations(database, migrations)
 
     return database
   } catch (error) {

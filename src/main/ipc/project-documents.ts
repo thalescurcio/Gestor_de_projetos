@@ -147,7 +147,7 @@ export function registerProjectDocumentHandlers(database: Database.Database): vo
 
     const document = database
       .prepare<[number, number], ProjectDocumentRow>(
-        `SELECT id, project_id, collaborator_id, collaborator_name,
+        `SELECT id, project_id, collaborator_id, NULL AS collaborator_name,
                   daily_activity_id, expense_id, original_name, storage_path,
                   mime_type, file_size, uploaded_at
            FROM project_documents WHERE id = ? AND project_id = ?`

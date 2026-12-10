@@ -17,6 +17,7 @@ import type {
 import type {
   AttachProjectDocumentInput,
   DeleteProjectDocumentInput,
+  DeleteProjectExpenseInput,
   ProjectDocument,
   ProjectExpense,
   ProjectExpenseInput,
@@ -41,6 +42,7 @@ interface ProjectExpensesTabProps {
   onAttachDocument: (input: AttachProjectDocumentInput) => Promise<ProjectDocument>
   onDeleteDocument: (input: DeleteProjectDocumentInput) => Promise<void>
   onSave: (input: ProjectExpenseInput | UpdateProjectExpenseInput) => Promise<ProjectExpense>
+  onDeleteExpense: (input: DeleteProjectExpenseInput) => Promise<void>
 }
 
 const expenseDocumentKindLabels: Record<ExtractedExpenseDocument['kind'], string> = {
@@ -101,7 +103,8 @@ export function ProjectExpensesTab({
   onUploadDocument,
   onAttachDocument,
   onDeleteDocument,
-  onSave
+  onSave,
+  onDeleteExpense
 }: ProjectExpensesTabProps): React.JSX.Element {
   const [isFormOpen, setIsFormOpen] = useState(selectedProductDraft !== null)
   const [isQuotationDraft, setIsQuotationDraft] = useState(selectedProductDraft !== null)
@@ -131,6 +134,7 @@ export function ProjectExpensesTab({
   const [isLoadingDocuments, setIsLoadingDocuments] = useState(false)
   const [isUploadingDocument, setIsUploadingDocument] = useState(false)
   const [documentsError, setDocumentsError] = useState<string | null>(null)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
   const [stagedDocuments, setStagedDocuments] = useState<File[]>([])
   const [isReadingDocument, setIsReadingDocument] = useState(false)
   const [documentProgress, setDocumentProgress] = useState<string | null>(null)
@@ -248,6 +252,24 @@ export function ProjectExpensesTab({
       setExpenseDocuments((current) => current.filter((item) => item.id !== document.id))
     } catch (cause) {
       setDocumentsError(getErrorMessage(cause, 'Não foi possível remover o comprovante.'))
+    }
+  }
+
+  async function handleDeleteExpense(expense: ProjectExpense): Promise<void> {
+    if (
+      !window.confirm(
+        `Excluir a despesa "${expense.description}" (${formatCurrencyBRL(expense.amount)})? Os comprovantes vinculados serão mantidos, apenas desvinculados desta despesa.`
+      )
+    ) {
+      return
+    }
+    setDeleteError(null)
+    try {
+      await onDeleteExpense({ id: expense.id, project_id: projectId })
+      if (editingExpense?.id === expense.id) resetForm()
+      if (expandedExpenseId === expense.id) setExpandedExpenseId(null)
+    } catch (cause) {
+      setDeleteError(getErrorMessage(cause, 'Não foi possível excluir a despesa.'))
     }
   }
 
@@ -955,6 +977,12 @@ export function ProjectExpensesTab({
         </form>
       )}
 
+      {deleteError && (
+        <p className="notice error-notice" role="alert">
+          {deleteError}
+        </p>
+      )}
+
       {expenses.length === 0 ? (
         <p className="notice empty-notice">Nenhuma despesa registrada para este projeto.</p>
       ) : (
@@ -1000,14 +1028,25 @@ export function ProjectExpensesTab({
                       </button>
                     </td>
                     <td>
-                      <button
-                        className="secondary-button"
-                        type="button"
-                        onClick={() => openEditForm(expense)}
-                        disabled={isQuotationDraft}
-                      >
-                        Editar
-                      </button>
+                      <div className="table-actions">
+                        <button
+                          className="secondary-button"
+                          type="button"
+                          onClick={() => openEditForm(expense)}
+                          disabled={isQuotationDraft}
+                        >
+                          Editar
+                        </button>
+                        <button
+                          className="danger-button"
+                          type="button"
+                          aria-label={`Excluir despesa: ${expense.description}`}
+                          onClick={() => void handleDeleteExpense(expense)}
+                          disabled={isSaving}
+                        >
+                          Excluir
+                        </button>
+                      </div>
                     </td>
                   </tr>
                   {expandedExpenseId === expense.id && (

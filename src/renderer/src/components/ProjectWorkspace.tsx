@@ -175,6 +175,7 @@ export function ProjectWorkspace({
               onSave={(input) =>
                 'id' in input ? workspace.updateExpense(input) : workspace.createExpense(input)
               }
+              onDeleteExpense={workspace.deleteExpense}
             />
           </div>
           {activeTab === 'documents' && (

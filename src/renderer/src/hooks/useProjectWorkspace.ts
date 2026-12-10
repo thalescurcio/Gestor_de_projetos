@@ -15,6 +15,7 @@ import type {
   DeleteBureaucraticStepInput,
   DeleteProjectDocumentInput,
   DeleteProjectEventInput,
+  DeleteProjectExpenseInput,
   DeleteProjectReferenceInput,
   MeetingReport,
   MeetingReportInput,
@@ -32,6 +33,7 @@ import type {
   UpdateProjectExpenseInput,
   UploadProjectDocumentInput
 } from '../../../shared/project-workspace'
+import { sortDailyActivitiesByDate } from '../utils/daily-activity-filter'
 
 interface UseProjectWorkspaceResult {
   team: ProjectCollaborator[]
@@ -62,6 +64,7 @@ interface UseProjectWorkspaceResult {
   openDocument: (documentId: number) => Promise<void>
   createExpense: (input: ProjectExpenseInput) => Promise<ProjectExpense>
   updateExpense: (input: UpdateProjectExpenseInput) => Promise<ProjectExpense>
+  deleteExpense: (input: DeleteProjectExpenseInput) => Promise<void>
   createProjectEvent: (input: ProjectEventInput) => Promise<void>
   deleteProjectEvent: (input: DeleteProjectEventInput) => Promise<void>
   createTask: (input: CollaboratorTaskInput) => Promise<void>
@@ -160,7 +163,7 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
           setAllCollaborators(collaborators)
           setTeam(loadedTeam)
           setMeetings(sortByDateDescending(loadedMeetings, 'meeting_date'))
-          setActivities(sortByDateDescending(loadedActivities, 'activity_date'))
+          setActivities(sortDailyActivitiesByDate(loadedActivities, 'desc'))
           setDocuments(sortByDateDescending(loadedDocuments, 'uploaded_at'))
           setExpenses(sortByDateDescending(loadedExpenses, 'expense_date'))
           setTasks(sortTasksByDueDate(loadedTasks))
@@ -265,7 +268,7 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
     setIsSaving(true)
     try {
       const activity = await window.api.projectWorkspace.activities.create(input)
-      setActivities((current) => sortByDateDescending([...current, activity], 'activity_date'))
+      setActivities((current) => sortDailyActivitiesByDate([...current, activity], 'desc'))
     } finally {
       setIsSaving(false)
     }
@@ -277,9 +280,7 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
     setIsSaving(true)
     try {
       const result = await window.api.projectWorkspace.activities.import(input)
-      setActivities((current) =>
-        sortByDateDescending([...current, ...result.created], 'activity_date')
-      )
+      setActivities((current) => sortDailyActivitiesByDate([...current, ...result.created], 'desc'))
       return result
     } finally {
       setIsSaving(false)
@@ -291,9 +292,9 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
     try {
       const activity = await window.api.projectWorkspace.activities.update(input)
       setActivities((current) =>
-        sortByDateDescending(
+        sortDailyActivitiesByDate(
           current.map((item) => (item.id === activity.id ? activity : item)),
-          'activity_date'
+          'desc'
         )
       )
     } finally {
@@ -350,6 +351,16 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
         )
       )
       return expense
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  async function deleteExpense(input: DeleteProjectExpenseInput): Promise<void> {
+    setIsSaving(true)
+    try {
+      await window.api.projectWorkspace.expenses.delete(input)
+      setExpenses((current) => current.filter((expense) => expense.id !== input.id))
     } finally {
       setIsSaving(false)
     }
@@ -485,6 +496,7 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
     openDocument,
     createExpense,
     updateExpense,
+    deleteExpense,
     createProjectEvent,
     deleteProjectEvent,
     createTask,

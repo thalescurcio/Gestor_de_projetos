@@ -19,6 +19,7 @@ import type {
 import type { GenerateProjectReportInput } from '../../../../shared/project-report'
 import { useProjectDashboard } from '../../hooks/useProjectDashboard'
 import { getMonthlyExpenseTotals } from '../../utils/dashboard'
+import { sortDailyActivitiesByDate } from '../../utils/daily-activity-filter'
 import { formatCurrencyBRL, formatHoursWorked, getErrorMessage } from '../../utils/formatters'
 
 const costShareFormatter = new Intl.NumberFormat('pt-BR', {
@@ -65,7 +66,7 @@ export function ProjectDashboardTab({
           description,
           amount
         })),
-        activities: activities.map(
+        activities: sortDailyActivitiesByDate(activities, 'asc').map(
           ({ activity_date, collaborator_name, hours_worked, total_payment }) => ({
             activity_date,
             collaborator_name,

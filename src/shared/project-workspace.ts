@@ -136,6 +136,11 @@ export interface UpdateProjectExpenseInput extends ProjectExpenseInput {
   id: number
 }
 
+export interface DeleteProjectExpenseInput {
+  id: number
+  project_id: number
+}
+
 export type ProjectEventType = 'reuniao' | 'prazo' | 'entrega'
 
 export interface ProjectEvent {
@@ -291,6 +296,7 @@ export interface ProjectWorkspaceApi {
     list: (projectId: number) => Promise<ProjectExpense[]>
     create: (input: ProjectExpenseInput) => Promise<ProjectExpense>
     update: (input: UpdateProjectExpenseInput) => Promise<ProjectExpense>
+    delete: (input: DeleteProjectExpenseInput) => Promise<void>
   }
   events: {
     list: (projectId: number) => Promise<ProjectEvent[]>

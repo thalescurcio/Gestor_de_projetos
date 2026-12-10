@@ -1,4 +1,7 @@
 -- Normalizar os valores de status para o vocabulário em português
+-- ATENÇÃO: o DROP TABLE abaixo só é seguro porque o runner de migrações
+-- (migrations-runner.ts) executa com foreign_keys desligado; com FK ligado,
+-- o DROP dispararia ON DELETE CASCADE e apagaria todos os registros filhos.
 UPDATE projects SET status = 'Ativo'     WHERE status = 'active';
 UPDATE projects SET status = 'Pausado'   WHERE status = 'paused';
 UPDATE projects SET status = 'Concluído' WHERE status = 'completed';

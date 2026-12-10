@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { applyPendingMigrations } from './migrations-runner'
 
 // Read SQL migration files at test time (no Vite ?raw transform in Vitest/Node)
 function sql(filename: string): string {
@@ -18,6 +19,14 @@ const MIGRATIONS_UP_TO_010 = [
   '008_project_events.sql',
   '009_global_search.sql',
   '010_expense_documents.sql'
+]
+
+const ALL_MIGRATION_NAMES = [
+  ...MIGRATIONS_UP_TO_010,
+  '011_rename_bureaucratic.sql',
+  '012_normalize_project_status.sql',
+  '013_project_references.sql',
+  '014_restore_projects_search_triggers.sql'
 ]
 
 function buildDatabaseUpTo010(): Database.Database {
@@ -276,5 +285,111 @@ describe('migration 012 — normalize project status', () => {
     expect(db.prepare('SELECT id FROM projects WHERE id = 10').get()).not.toBeNull()
     expect(db.prepare('SELECT id FROM projects WHERE id = 20').get()).not.toBeNull()
     expect(db.prepare('SELECT COUNT(*) AS n FROM projects').get()).toEqual({ n: 2 })
+  })
+})
+
+// ─── Migration runner: table rebuilds must not cascade-delete children ──────
+
+describe('applyPendingMigrations', () => {
+  let db: Database.Database
+
+  beforeEach(() => {
+    db = buildDatabaseUpTo010()
+  })
+
+  afterEach(() => {
+    db.close()
+  })
+
+  it('preserves child rows when migration 012 rebuilds the projects table', () => {
+    db.prepare("INSERT INTO projects (name, status) VALUES ('Projeto alerta', 'active')").run()
+    const projectId = Number(
+      db.prepare('SELECT id FROM projects ORDER BY id DESC LIMIT 1').pluck().get()
+    )
+    db.prepare(
+      `INSERT INTO project_expenses
+         (project_id, expense_date, expense_type, description, justification, amount)
+       VALUES (?, '2026-01-10', 'supply', 'Parafusos', 'Fixacao', 100)`
+    ).run(projectId)
+    db.prepare("INSERT INTO gerenciador1 (project_id, title) VALUES (?, 'Alvara')").run(projectId)
+
+    applyPendingMigrations(db, [
+      { name: '011_rename_bureaucratic.sql', sql: sql('011_rename_bureaucratic.sql') },
+      { name: '012_normalize_project_status.sql', sql: sql('012_normalize_project_status.sql') },
+      { name: '013_project_references.sql', sql: sql('013_project_references.sql') },
+      {
+        name: '014_restore_projects_search_triggers.sql',
+        sql: sql('014_restore_projects_search_triggers.sql')
+      }
+    ])
+
+    expect(
+      db
+        .prepare<[number], { status: string }>('SELECT status FROM projects WHERE id = ?')
+        .get(projectId)
+    ).toEqual({ status: 'Ativo' })
+    expect(db.prepare('SELECT COUNT(*) AS n FROM project_expenses').get()).toEqual({ n: 1 })
+    expect(
+      db
+        .prepare<[number], { title: string }>(
+          'SELECT title FROM bureaucratic_steps WHERE project_id = ?'
+        )
+        .get(projectId)
+    ).toEqual({ title: 'Alvara' })
+    expect(db.pragma('foreign_keys', { simple: true })).toBe(1)
+  })
+
+  it('applies the full migration chain to a fresh database', () => {
+    const fresh = new Database(':memory:')
+    try {
+      applyPendingMigrations(
+        fresh,
+        ALL_MIGRATION_NAMES.map((name) => ({ name, sql: sql(name) }))
+      )
+
+      expect(fresh.prepare('SELECT COUNT(*) AS n FROM schema_migrations').get()).toEqual({
+        n: ALL_MIGRATION_NAMES.length
+      })
+
+      fresh.prepare("INSERT INTO projects (name, status) VALUES ('Novo', 'Ativo')").run()
+      const projectId = Number(fresh.prepare('SELECT id FROM projects').pluck().get())
+      fresh
+        .prepare(
+          `INSERT INTO project_expenses
+             (project_id, expense_date, expense_type, description, justification, amount)
+           VALUES (?, '2026-01-10', 'supply', 'Item', 'Teste', 10)`
+        )
+        .run(projectId)
+      expect(fresh.prepare('SELECT COUNT(*) AS n FROM project_expenses').get()).toEqual({ n: 1 })
+      expect(fresh.pragma('foreign_keys', { simple: true })).toBe(1)
+    } finally {
+      fresh.close()
+    }
+  })
+
+  it('rolls back a migration that would leave dangling foreign key references', () => {
+    db.prepare("INSERT INTO projects (name, status) VALUES ('Projeto ok', 'Ativo')").run()
+
+    expect(() =>
+      applyPendingMigrations(db, [
+        {
+          name: '999_bad.sql',
+          sql: `
+            CREATE TABLE orphan_ref (
+              project_id INTEGER NOT NULL REFERENCES projects(id)
+            );
+            INSERT INTO orphan_ref (project_id) VALUES (9999);
+          `
+        }
+      ])
+    ).toThrow('999_bad.sql')
+
+    expect(
+      db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='orphan_ref'").get()
+    ).toBeUndefined()
+    expect(
+      db.prepare("SELECT name FROM schema_migrations WHERE name = '999_bad.sql'").get()
+    ).toBeUndefined()
+    expect(db.pragma('foreign_keys', { simple: true })).toBe(1)
   })
 })

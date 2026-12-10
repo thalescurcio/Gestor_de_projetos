@@ -15,6 +15,14 @@ import type {
   UpdateDailyActivityInput,
   UploadProjectDocumentInput
 } from '../../../../shared/project-workspace'
+import {
+  filterDailyActivities,
+  sortDailyActivitiesByDate,
+  summarizeDailyActivities,
+  type ActivityPeriodPreset,
+  type ActivitySortDirection
+} from '../../utils/daily-activity-filter'
+import { DailyActivityFilterBar } from './DailyActivityFilterBar'
 
 interface DailyLogTabProps {
   projectId: number
@@ -45,6 +53,11 @@ export function DailyLogTab({
   const [activityHoursWorked, setActivityHoursWorked] = useState('0')
   const [activityCollaboratorId, setActivityCollaboratorId] = useState<number | null>(null)
   const [filterCollaboratorId, setFilterCollaboratorId] = useState('')
+  const [filterPeriodPreset, setFilterPeriodPreset] = useState<ActivityPeriodPreset>('all')
+  const [filterStartDate, setFilterStartDate] = useState('')
+  const [filterEndDate, setFilterEndDate] = useState('')
+  const [filterSearch, setFilterSearch] = useState('')
+  const [filterSortDirection, setFilterSortDirection] = useState<ActivitySortDirection>('desc')
   const [documentCollaboratorId, setDocumentCollaboratorId] = useState('')
   const [documentActivityId, setDocumentActivityId] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -52,12 +65,49 @@ export function DailyLogTab({
 
   const filteredActivities = useMemo(
     () =>
-      activities.filter(
-        (activity) =>
-          filterCollaboratorId === '' || activity.collaborator_id === Number(filterCollaboratorId)
-      ),
-    [activities, filterCollaboratorId]
+      filterDailyActivities(activities, {
+        collaboratorId: filterCollaboratorId === '' ? 'all' : Number(filterCollaboratorId),
+        periodPreset: filterPeriodPreset,
+        customStartDate: filterStartDate,
+        customEndDate: filterEndDate,
+        search: filterSearch,
+        sortDirection: filterSortDirection
+      }),
+    [
+      activities,
+      filterCollaboratorId,
+      filterPeriodPreset,
+      filterStartDate,
+      filterEndDate,
+      filterSearch,
+      filterSortDirection
+    ]
   )
+
+  const filteredSummary = useMemo(
+    () => summarizeDailyActivities(filteredActivities),
+    [filteredActivities]
+  )
+
+  const activitiesByDateDescending = useMemo(
+    () => sortDailyActivitiesByDate(activities, 'desc'),
+    [activities]
+  )
+
+  const hasActiveFilters =
+    filterCollaboratorId !== '' ||
+    filterPeriodPreset !== 'all' ||
+    filterSearch.trim() !== '' ||
+    filterSortDirection !== 'desc'
+
+  function clearActivityFilters(): void {
+    setFilterCollaboratorId('')
+    setFilterPeriodPreset('all')
+    setFilterStartDate('')
+    setFilterEndDate('')
+    setFilterSearch('')
+    setFilterSortDirection('desc')
+  }
 
   function resetForm(): void {
     setEditingActivity(null)
@@ -229,24 +279,52 @@ export function DailyLogTab({
           </div>
         </form>
 
-        <div className="daily-filter">
-          <label htmlFor="activity-filter">Filtrar por colaborador</label>
-          <select
-            id="activity-filter"
-            value={filterCollaboratorId}
-            onChange={(event) => setFilterCollaboratorId(event.target.value)}
-          >
-            <option value="">Toda a equipe</option>
-            {team.map((collaborator) => (
-              <option key={collaborator.id} value={collaborator.id}>
-                {collaborator.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        <DailyActivityFilterBar
+          idPrefix="daily-log-filter"
+          periodPreset={filterPeriodPreset}
+          onPeriodPresetChange={setFilterPeriodPreset}
+          customStartDate={filterStartDate}
+          customEndDate={filterEndDate}
+          onCustomStartDateChange={setFilterStartDate}
+          onCustomEndDateChange={setFilterEndDate}
+          search={filterSearch}
+          onSearchChange={setFilterSearch}
+          sortDirection={filterSortDirection}
+          onSortDirectionChange={setFilterSortDirection}
+          onClearFilters={hasActiveFilters ? clearActivityFilters : undefined}
+        >
+          <div className="form-field">
+            <label htmlFor="activity-filter">Colaborador</label>
+            <select
+              id="activity-filter"
+              value={filterCollaboratorId}
+              onChange={(event) => setFilterCollaboratorId(event.target.value)}
+            >
+              <option value="">Toda a equipe</option>
+              {team.map((collaborator) => (
+                <option key={collaborator.id} value={collaborator.id}>
+                  {collaborator.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </DailyActivityFilterBar>
+
+        {filteredActivities.length > 0 && (
+          <p className="activity-filter-summary" role="status">
+            {filteredSummary.count} {filteredSummary.count === 1 ? 'atividade' : 'atividades'} ·{' '}
+            {formatHoursWorked(filteredSummary.totalHours)}h ·{' '}
+            {formatCurrencyBRL(filteredSummary.totalPayment)}
+            {hasActiveFilters ? ' no filtro atual' : ' no diário'}
+          </p>
+        )}
 
         {filteredActivities.length === 0 ? (
-          <p className="notice empty-notice">Nenhuma atividade registrada neste filtro.</p>
+          <p className="notice empty-notice">
+            {activities.length === 0
+              ? 'Nenhuma atividade registrada neste projeto.'
+              : 'Nenhuma atividade encontrada neste filtro. Ajuste o período, o colaborador ou a busca.'}
+          </p>
         ) : (
           <div className="table-wrapper">
             <table className="workspace-table daily-activities-table">
@@ -321,7 +399,7 @@ export function DailyLogTab({
               disabled={isUploading}
             >
               <option value="">Sem atividade específica</option>
-              {activities.map((activity) => (
+              {activitiesByDateDescending.map((activity) => (
                 <option key={activity.id} value={activity.id}>
                   {formatDateBR(activity.activity_date)} — {activity.description.slice(0, 60)}
                 </option>
