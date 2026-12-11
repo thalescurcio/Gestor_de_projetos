@@ -31,6 +31,9 @@ import type {
   DeleteProjectEventInput,
   DailyActivity,
   DailyActivityImportInput,
+  DeleteCollaboratorTaskInput,
+  DeleteDailyActivityInput,
+  DeleteMeetingReportInput,
   DailyActivityImportResult,
   DailyActivityInput,
   CreateProjectCollaboratorInput,
@@ -197,6 +200,9 @@ const api: AppApi = {
           throw new Error('A resposta do IPC meeting-reports:update é inválida.')
         }
         return report
+      },
+      delete: async (input: DeleteMeetingReportInput): Promise<void> => {
+        await ipcRenderer.invoke('meeting-reports:delete', input)
       }
     },
     activities: {
@@ -220,6 +226,9 @@ const api: AppApi = {
           throw new Error('A resposta do IPC daily-activities:update é inválida.')
         }
         return activity
+      },
+      delete: async (input: DeleteDailyActivityInput): Promise<void> => {
+        await ipcRenderer.invoke('daily-activities:delete', input)
       },
       import: async (input: DailyActivityImportInput): Promise<DailyActivityImportResult> => {
         const result: unknown = await ipcRenderer.invoke('daily-activities:import', input)
@@ -247,13 +256,12 @@ const api: AppApi = {
         }
         return documents
       },
-      upload: async (input: UploadProjectDocumentInput): Promise<ProjectDocument | null> => {
-        const document: unknown = await ipcRenderer.invoke('project-documents:upload', input)
-        if (document === null) return null
-        if (!isProjectDocument(document)) {
+      upload: async (input: UploadProjectDocumentInput): Promise<ProjectDocument[]> => {
+        const documents: unknown = await ipcRenderer.invoke('project-documents:upload', input)
+        if (!isArrayOf(documents, isProjectDocument)) {
           throw new Error('A resposta do IPC project-documents:upload é inválida.')
         }
-        return document
+        return documents
       },
       attach: async (input: AttachProjectDocumentInput): Promise<ProjectDocument> => {
         const document: unknown = await ipcRenderer.invoke('project-documents:attach', input)
@@ -335,6 +343,9 @@ const api: AppApi = {
           throw new Error('A resposta do IPC collaborator-tasks:update é inválida.')
         }
         return task
+      },
+      delete: async (input: DeleteCollaboratorTaskInput): Promise<void> => {
+        await ipcRenderer.invoke('collaborator-tasks:delete', input)
       }
     },
     references: {

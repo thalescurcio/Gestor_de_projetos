@@ -48,6 +48,7 @@ export function ProjectDashboardTab({
   ].filter((item) => item.value > 0)
   const [isGenerating, setIsGenerating] = useState(false)
   const [reportError, setReportError] = useState<string | null>(null)
+  const [reportSuccess, setReportSuccess] = useState<string | null>(null)
   const teamLabel =
     dashboard.collaboratorCount === 0
       ? 'Nenhum colaborador na equipe'
@@ -58,6 +59,7 @@ export function ProjectDashboardTab({
   async function handleGenerateReport(): Promise<void> {
     setIsGenerating(true)
     setReportError(null)
+    setReportSuccess(null)
     const input: GenerateProjectReportInput = {
       projectName,
       projectData: {
@@ -84,7 +86,7 @@ export function ProjectDashboardTab({
 
     try {
       const filePath = await window.api.reports.generate(input)
-      window.alert(`Relatório PDF salvo em:\n${filePath}`)
+      setReportSuccess(`Relatório PDF salvo em: ${filePath}`)
     } catch (cause) {
       setReportError(
         getErrorMessage(cause, 'Não foi possível gerar o relatório PDF. Tente novamente.')
@@ -117,6 +119,12 @@ export function ProjectDashboardTab({
       {reportError && (
         <p className="notice error-notice" role="alert">
           {reportError}
+        </p>
+      )}
+
+      {reportSuccess && (
+        <p className="notice" role="status">
+          {reportSuccess}
         </p>
       )}
 

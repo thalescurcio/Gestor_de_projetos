@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { Collaborator, CreateCollaboratorInput } from '../../../shared/collaborator'
+import type {
+  Collaborator,
+  CreateCollaboratorInput,
+  UpdateCollaboratorInput
+} from '../../../shared/collaborator'
 import type {
   AttachProjectDocumentInput,
   AttachProjectReferenceDocumentInput,
@@ -12,6 +16,9 @@ import type {
   DailyActivityImportInput,
   DailyActivityImportResult,
   DailyActivityInput,
+  DeleteCollaboratorTaskInput,
+  DeleteDailyActivityInput,
+  DeleteMeetingReportInput,
   DeleteBureaucraticStepInput,
   DeleteProjectDocumentInput,
   DeleteProjectEventInput,
@@ -50,14 +57,19 @@ interface UseProjectWorkspaceResult {
   isSaving: boolean
   isUploading: boolean
   error: string | null
+  loadWarnings: string[]
+  retryLoad: () => void
   assignCollaborator: (collaboratorId: number) => Promise<void>
   createCollaborator: (input: CreateCollaboratorInput) => Promise<void>
+  updateCollaborator: (input: UpdateCollaboratorInput) => Promise<void>
   removeCollaborator: (collaboratorId: number) => Promise<void>
   createMeeting: (input: MeetingReportInput) => Promise<void>
   updateMeeting: (input: UpdateMeetingReportInput) => Promise<void>
+  deleteMeeting: (input: DeleteMeetingReportInput) => Promise<void>
   createActivity: (input: DailyActivityInput) => Promise<void>
   importActivities: (input: DailyActivityImportInput) => Promise<DailyActivityImportResult>
   updateActivity: (input: UpdateDailyActivityInput) => Promise<void>
+  deleteActivity: (input: DeleteDailyActivityInput) => Promise<void>
   uploadDocument: (input: UploadProjectDocumentInput) => Promise<void>
   attachDocument: (input: AttachProjectDocumentInput) => Promise<ProjectDocument>
   deleteDocument: (input: DeleteProjectDocumentInput) => Promise<void>
@@ -69,6 +81,7 @@ interface UseProjectWorkspaceResult {
   deleteProjectEvent: (input: DeleteProjectEventInput) => Promise<void>
   createTask: (input: CollaboratorTaskInput) => Promise<void>
   updateTask: (input: UpdateCollaboratorTaskInput) => Promise<void>
+  deleteTask: (input: DeleteCollaboratorTaskInput) => Promise<void>
   addReferenceLink: (input: CreateProjectReferenceLinkInput) => Promise<ProjectReference>
   attachReferenceDocument: (input: AttachProjectReferenceDocumentInput) => Promise<ProjectReference>
   deleteReference: (input: DeleteProjectReferenceInput) => Promise<void>
@@ -106,6 +119,16 @@ function sortTasksByDueDate(tasks: CollaboratorTask[]): CollaboratorTask[] {
   )
 }
 
+type Settled<T> = { ok: true; value: T } | { ok: false }
+
+async function settle<T>(promise: Promise<T>): Promise<Settled<T>> {
+  try {
+    return { ok: true, value: await promise }
+  } catch {
+    return { ok: false }
+  }
+}
+
 function sortProjectEvents(events: ProjectEvent[]): ProjectEvent[] {
   return [...events].sort(
     (first, second) =>
@@ -130,64 +153,84 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
   const [isSaving, setIsSaving] = useState(false)
   const [isUploading, setIsUploading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [loadWarnings, setLoadWarnings] = useState<string[]>([])
+  const [loadAttempt, setLoadAttempt] = useState(0)
 
   useEffect(() => {
     let isActive = true
 
-    Promise.all([
-      window.api.collaborators.list(),
-      window.api.projectWorkspace.team.list(projectId),
-      window.api.projectWorkspace.meetings.list(projectId),
-      window.api.projectWorkspace.activities.list(projectId),
-      window.api.projectWorkspace.documents.list(projectId),
-      window.api.projectWorkspace.expenses.list(projectId),
-      window.api.projectWorkspace.tasks.list(projectId),
-      window.api.projectWorkspace.events.list(projectId),
-      window.api.projectWorkspace.references.list(projectId),
-      window.api.projectWorkspace.bureaucracy.list(projectId)
-    ])
-      .then(
-        ([
-          collaborators,
-          loadedTeam,
-          loadedMeetings,
-          loadedActivities,
-          loadedDocuments,
-          loadedExpenses,
-          loadedTasks,
-          loadedEvents,
-          loadedReferences,
-          loadedBureaucraticSteps
-        ]) => {
-          if (!isActive) return
-          setAllCollaborators(collaborators)
-          setTeam(loadedTeam)
-          setMeetings(sortByDateDescending(loadedMeetings, 'meeting_date'))
-          setActivities(sortDailyActivitiesByDate(loadedActivities, 'desc'))
-          setDocuments(sortByDateDescending(loadedDocuments, 'uploaded_at'))
-          setExpenses(sortByDateDescending(loadedExpenses, 'expense_date'))
-          setTasks(sortTasksByDueDate(loadedTasks))
-          setEvents(sortProjectEvents(loadedEvents))
-          setReferences(loadedReferences)
-          setBureaucraticSteps(loadedBureaucraticSteps)
-        }
-      )
-      .catch((cause: unknown) => {
-        if (!isActive) return
-        setError(
-          cause instanceof Error
-            ? cause.message
-            : 'Ocorreu um erro inesperado ao carregar os dados deste projeto.'
-        )
-      })
-      .finally(() => {
-        if (isActive) setIsLoading(false)
-      })
+    async function loadWorkspace(): Promise<void> {
+      const [
+        collaboratorsResult,
+        teamResult,
+        meetingsResult,
+        activitiesResult,
+        documentsResult,
+        expensesResult,
+        tasksResult,
+        eventsResult,
+        referencesResult,
+        bureaucraticStepsResult
+      ] = await Promise.all([
+        settle(window.api.collaborators.list()),
+        settle(window.api.projectWorkspace.team.list(projectId)),
+        settle(window.api.projectWorkspace.meetings.list(projectId)),
+        settle(window.api.projectWorkspace.activities.list(projectId)),
+        settle(window.api.projectWorkspace.documents.list(projectId)),
+        settle(window.api.projectWorkspace.expenses.list(projectId)),
+        settle(window.api.projectWorkspace.tasks.list(projectId)),
+        settle(window.api.projectWorkspace.events.list(projectId)),
+        settle(window.api.projectWorkspace.references.list(projectId)),
+        settle(window.api.projectWorkspace.bureaucracy.list(projectId))
+      ])
+
+      if (!isActive) return
+
+      const failures: string[] = []
+      if (collaboratorsResult.ok) setAllCollaborators(collaboratorsResult.value)
+      else failures.push('colaboradores')
+      if (teamResult.ok) setTeam(teamResult.value)
+      else failures.push('equipe')
+      if (meetingsResult.ok) setMeetings(sortByDateDescending(meetingsResult.value, 'meeting_date'))
+      else failures.push('reuniões')
+      if (activitiesResult.ok)
+        setActivities(sortDailyActivitiesByDate(activitiesResult.value, 'desc'))
+      else failures.push('atividades')
+      if (documentsResult.ok)
+        setDocuments(sortByDateDescending(documentsResult.value, 'uploaded_at'))
+      else failures.push('documentos')
+      if (expensesResult.ok) setExpenses(sortByDateDescending(expensesResult.value, 'expense_date'))
+      else failures.push('despesas')
+      if (tasksResult.ok) setTasks(sortTasksByDueDate(tasksResult.value))
+      else failures.push('tarefas')
+      if (eventsResult.ok) setEvents(sortProjectEvents(eventsResult.value))
+      else failures.push('agenda')
+      if (referencesResult.ok) setReferences(referencesResult.value)
+      else failures.push('referências')
+      if (bureaucraticStepsResult.ok) setBureaucraticSteps(bureaucraticStepsResult.value)
+      else failures.push('etapas burocráticas')
+
+      if (failures.length === 10) {
+        setError('Não foi possível carregar os dados deste projeto.')
+      } else {
+        setLoadWarnings(failures)
+      }
+      setIsLoading(false)
+    }
+
+    void loadWorkspace()
 
     return () => {
       isActive = false
     }
-  }, [projectId])
+  }, [projectId, loadAttempt])
+
+  function retryLoad(): void {
+    setError(null)
+    setLoadWarnings([])
+    setIsLoading(true)
+    setLoadAttempt((attempt) => attempt + 1)
+  }
 
   const availableCollaborators = useMemo(() => {
     const assignedIds = new Set(team.map((collaborator) => collaborator.id))
@@ -239,6 +282,21 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
     }
   }
 
+  async function updateCollaborator(input: UpdateCollaboratorInput): Promise<void> {
+    setIsSaving(true)
+    try {
+      await window.api.collaborators.update(input)
+      const [updatedTeam, updatedCollaborators] = await Promise.all([
+        window.api.projectWorkspace.team.list(projectId),
+        window.api.collaborators.list()
+      ])
+      setTeam(updatedTeam)
+      setAllCollaborators(updatedCollaborators)
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
   async function createMeeting(input: MeetingReportInput): Promise<void> {
     setIsSaving(true)
     try {
@@ -259,6 +317,16 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
           'meeting_date'
         )
       )
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  async function deleteMeeting(input: DeleteMeetingReportInput): Promise<void> {
+    setIsSaving(true)
+    try {
+      await window.api.projectWorkspace.meetings.delete(input)
+      setMeetings((current) => current.filter((meeting) => meeting.id !== input.id))
     } finally {
       setIsSaving(false)
     }
@@ -302,12 +370,24 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
     }
   }
 
+  async function deleteActivity(input: DeleteDailyActivityInput): Promise<void> {
+    setIsSaving(true)
+    try {
+      await window.api.projectWorkspace.activities.delete(input)
+      setActivities((current) => current.filter((activity) => activity.id !== input.id))
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
   async function uploadDocument(input: UploadProjectDocumentInput): Promise<void> {
     setIsUploading(true)
     try {
-      const document = await window.api.projectWorkspace.documents.upload(input)
-      if (document) {
-        setDocuments((current) => sortByDateDescending([...current, document], 'uploaded_at'))
+      const uploadedDocuments = await window.api.projectWorkspace.documents.upload(input)
+      if (uploadedDocuments.length > 0) {
+        setDocuments((current) =>
+          sortByDateDescending([...current, ...uploadedDocuments], 'uploaded_at')
+        )
       }
     } finally {
       setIsUploading(false)
@@ -408,6 +488,16 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
     }
   }
 
+  async function deleteTask(input: DeleteCollaboratorTaskInput): Promise<void> {
+    setIsSaving(true)
+    try {
+      await window.api.projectWorkspace.tasks.delete(input)
+      setTasks((current) => current.filter((task) => task.id !== input.id))
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
   async function addReferenceLink(
     input: CreateProjectReferenceLinkInput
   ): Promise<ProjectReference> {
@@ -482,14 +572,19 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
     isSaving,
     isUploading,
     error,
+    loadWarnings,
+    retryLoad,
     assignCollaborator,
     createCollaborator,
+    updateCollaborator,
     removeCollaborator,
     createMeeting,
     updateMeeting,
+    deleteMeeting,
     createActivity,
     importActivities,
     updateActivity,
+    deleteActivity,
     uploadDocument,
     attachDocument,
     deleteDocument,
@@ -501,6 +596,7 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
     deleteProjectEvent,
     createTask,
     updateTask,
+    deleteTask,
     addReferenceLink,
     attachReferenceDocument,
     deleteReference,

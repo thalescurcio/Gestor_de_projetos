@@ -16,11 +16,14 @@ import type {
   DailyActivityImportResult,
   DailyActivityImportRow,
   DailyActivityInput,
+  DeleteCollaboratorTaskInput,
+  DeleteDailyActivityInput,
   UpdateCollaboratorTaskInput,
   UpdateDailyActivityInput
 } from '../../../../shared/project-workspace'
 import type { ProjectCollaborator } from '../../../../shared/project-workspace'
 import type { DailyActivityImportSource } from '../../utils/daily-activity-import'
+import { ConfirmDialog } from '../ConfirmDialog'
 import {
   filterDailyActivities,
   summarizeDailyActivities,
@@ -38,6 +41,8 @@ interface CollaboratorProjectAreaProps {
   onSaveActivity: (input: DailyActivityInput | UpdateDailyActivityInput) => Promise<void>
   onImportActivities: (input: DailyActivityImportInput) => Promise<DailyActivityImportResult>
   onSaveTask: (input: CollaboratorTaskInput | UpdateCollaboratorTaskInput) => Promise<void>
+  onDeleteActivity: (input: DeleteDailyActivityInput) => Promise<void>
+  onDeleteTask: (input: DeleteCollaboratorTaskInput) => Promise<void>
   onBack: () => void
 }
 
@@ -48,6 +53,18 @@ const taskStatusLabels: Record<TaskStatus, string> = {
   pending: 'Pendente',
   in_progress: 'Em andamento',
   completed: 'Concluída'
+}
+
+function getActivityImportRowErrors(activity: DailyActivityImportRow): {
+  date: boolean
+  hours: boolean
+  description: boolean
+} {
+  return {
+    date: activity.activity_date === '',
+    hours: !Number.isFinite(activity.hours_worked) || activity.hours_worked < 0,
+    description: activity.description.trim() === ''
+  }
 }
 
 function namesMatch(first: string, second: string): boolean {
@@ -69,6 +86,8 @@ export function CollaboratorProjectArea({
   onSaveActivity,
   onImportActivities,
   onSaveTask,
+  onDeleteActivity,
+  onDeleteTask,
   onBack
 }: CollaboratorProjectAreaProps): React.JSX.Element {
   const [activityDate, setActivityDate] = useState(getTodayIsoDate)
@@ -76,6 +95,11 @@ export function CollaboratorProjectArea({
   const [activityHoursWorked, setActivityHoursWorked] = useState('0')
   const [editingActivity, setEditingActivity] = useState<DailyActivity | null>(null)
   const [activityError, setActivityError] = useState<string | null>(null)
+  const [discardTarget, setDiscardTarget] = useState<'activity' | 'task' | null>(null)
+  const [activityToDelete, setActivityToDelete] = useState<DailyActivity | null>(null)
+  const [activityDeleteError, setActivityDeleteError] = useState<string | null>(null)
+  const [taskToDelete, setTaskToDelete] = useState<CollaboratorTask | null>(null)
+  const [taskDeleteError, setTaskDeleteError] = useState<string | null>(null)
   const [activityImportPreview, setActivityImportPreview] = useState<
     DailyActivityImportRow[] | null
   >(null)
@@ -171,6 +195,33 @@ export function CollaboratorProjectArea({
     )
   }, [activityImportPreview, collaborator.default_hourly_rate])
 
+  const activityImportRowErrors = useMemo(
+    () => activityImportPreview?.map(getActivityImportRowErrors) ?? null,
+    [activityImportPreview]
+  )
+
+  const invalidActivityImportRows = useMemo(
+    () =>
+      (activityImportRowErrors ?? []).flatMap((errors, index) =>
+        errors.date || errors.hours || errors.description ? [index + 1] : []
+      ),
+    [activityImportRowErrors]
+  )
+
+  const isActivityEditingDirty =
+    editingActivity !== null &&
+    (activityDate !== editingActivity.activity_date ||
+      activityDescription !== editingActivity.description ||
+      Number(activityHoursWorked) !== editingActivity.hours_worked)
+
+  function handleCancelActivityEdit(): void {
+    if (isActivityEditingDirty) {
+      setDiscardTarget('activity')
+    } else {
+      resetActivityForm()
+    }
+  }
+
   function resetActivityForm(): void {
     setActivityDate(getTodayIsoDate())
     setActivityDescription('')
@@ -190,6 +241,11 @@ export function CollaboratorProjectArea({
   async function handleActivitySubmit(event: React.FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault()
     setActivityError(null)
+
+    if (!activityDescription.trim()) {
+      setActivityError('Descreva o que foi feito nesta data.')
+      return
+    }
 
     try {
       const input = {
@@ -244,6 +300,12 @@ export function CollaboratorProjectArea({
 
   async function handleActivityImport(): Promise<void> {
     if (!activityImportPreview) return
+    if (invalidActivityImportRows.length > 0) {
+      setActivityImportError(
+        `Corrija as linhas ${invalidActivityImportRows.join(', ')} antes de importar.`
+      )
+      return
+    }
     if (activityImportSource?.startsWith('PDF') && !confirmedPdfCollaborator) {
       setActivityImportError(
         'Confirme que as atividades do PDF pertencem ao colaborador selecionado.'
@@ -307,6 +369,29 @@ export function CollaboratorProjectArea({
     )
   }
 
+  const isTaskFormDirty = editingTask
+    ? taskTitle !== editingTask.title ||
+      taskDescription !== editingTask.description ||
+      taskDueDate !== editingTask.due_date ||
+      taskStatus !== editingTask.status
+    : taskTitle.trim() !== '' || taskDescription.trim() !== ''
+
+  function handleCancelTaskForm(): void {
+    if (isTaskFormDirty) {
+      setDiscardTarget('task')
+    } else {
+      resetTaskForm()
+    }
+  }
+
+  function handleConfirmDiscard(): Promise<void> {
+    const target = discardTarget
+    setDiscardTarget(null)
+    if (target === 'activity') resetActivityForm()
+    else if (target === 'task') resetTaskForm()
+    return Promise.resolve()
+  }
+
   function resetTaskForm(): void {
     setIsTaskFormOpen(false)
     setTaskTitle('')
@@ -341,6 +426,11 @@ export function CollaboratorProjectArea({
     event.preventDefault()
     setTaskError(null)
 
+    if (!taskTitle.trim()) {
+      setTaskError('Informe a tarefa.')
+      return
+    }
+
     try {
       const input = {
         project_id: projectId,
@@ -354,6 +444,30 @@ export function CollaboratorProjectArea({
       resetTaskForm()
     } catch (cause) {
       setTaskError(getErrorMessage(cause, 'Não foi possível salvar a tarefa.'))
+    }
+  }
+
+  async function handleConfirmDeleteActivity(): Promise<void> {
+    if (!activityToDelete) return
+    setActivityDeleteError(null)
+    try {
+      await onDeleteActivity({ id: activityToDelete.id, project_id: projectId })
+      if (editingActivity?.id === activityToDelete.id) resetActivityForm()
+      setActivityToDelete(null)
+    } catch (cause) {
+      setActivityDeleteError(getErrorMessage(cause, 'Não foi possível excluir a atividade.'))
+    }
+  }
+
+  async function handleConfirmDeleteTask(): Promise<void> {
+    if (!taskToDelete) return
+    setTaskDeleteError(null)
+    try {
+      await onDeleteTask({ id: taskToDelete.id, project_id: projectId })
+      if (editingTask?.id === taskToDelete.id) resetTaskForm()
+      setTaskToDelete(null)
+    } catch (cause) {
+      setTaskDeleteError(getErrorMessage(cause, 'Não foi possível excluir a tarefa.'))
     }
   }
 
@@ -425,6 +539,12 @@ export function CollaboratorProjectArea({
                   {formatCurrencyBRL(collaborator.default_hourly_rate)} · estimativa se todas forem
                   importadas: {formatCurrencyBRL(activityImportTotals.payment)}
                 </p>
+                {invalidActivityImportRows.length > 0 && (
+                  <p className="form-error" role="alert">
+                    Corrija as linhas {invalidActivityImportRows.join(', ')} antes de importar:
+                    data, descrição e horas iguais ou maiores que zero são obrigatórios.
+                  </p>
+                )}
               </div>
               <div className="workspace-form-actions">
                 <button
@@ -443,6 +563,7 @@ export function CollaboratorProjectArea({
                     isReadingActivityFile ||
                     isImportingActivities ||
                     activityImportPreview.length === 0 ||
+                    invalidActivityImportRows.length > 0 ||
                     (activityImportSource?.startsWith('PDF') && !confirmedPdfCollaborator)
                   }
                   onClick={handleActivityImport}
@@ -484,6 +605,7 @@ export function CollaboratorProjectArea({
                         <input
                           type="date"
                           aria-label={`Data da atividade ${index + 1}`}
+                          aria-invalid={activityImportRowErrors?.[index]?.date ?? false}
                           value={activity.activity_date}
                           disabled={isSaving || isImportingActivities}
                           onChange={(event) =>
@@ -495,6 +617,7 @@ export function CollaboratorProjectArea({
                         <input
                           type="number"
                           aria-label={`Horas da atividade ${index + 1}`}
+                          aria-invalid={activityImportRowErrors?.[index]?.hours ?? false}
                           min="0"
                           step="0.01"
                           value={activity.hours_worked}
@@ -509,6 +632,7 @@ export function CollaboratorProjectArea({
                       <td className="activity-description">
                         <textarea
                           aria-label={`Descrição da atividade ${index + 1}`}
+                          aria-invalid={activityImportRowErrors?.[index]?.description ?? false}
                           rows={2}
                           value={activity.description}
                           disabled={isSaving || isImportingActivities}
@@ -585,7 +709,7 @@ export function CollaboratorProjectArea({
               <button
                 className="secondary-button"
                 type="button"
-                onClick={resetActivityForm}
+                onClick={handleCancelActivityEdit}
                 disabled={isSaving}
               >
                 Cancelar edição
@@ -649,14 +773,29 @@ export function CollaboratorProjectArea({
                     {formatCurrencyBRL(activity.total_payment)}
                   </p>
                 </div>
-                <button
-                  className="secondary-button"
-                  type="button"
-                  onClick={() => openActivityForEdit(activity)}
-                  disabled={isSaving}
-                >
-                  Editar
-                </button>
+                <div className="table-actions">
+                  <button
+                    className="secondary-button"
+                    type="button"
+                    onClick={() => openActivityForEdit(activity)}
+                    disabled={isSaving}
+                    aria-label={`Editar atividade de ${formatDateBR(activity.activity_date)}`}
+                  >
+                    Editar
+                  </button>
+                  <button
+                    className="danger-button"
+                    type="button"
+                    aria-label={`Excluir atividade de ${formatDateBR(activity.activity_date)}`}
+                    onClick={() => {
+                      setActivityDeleteError(null)
+                      setActivityToDelete(activity)
+                    }}
+                    disabled={isSaving}
+                  >
+                    Excluir
+                  </button>
+                </div>
               </li>
             ))}
           </ul>
@@ -740,7 +879,7 @@ export function CollaboratorProjectArea({
               <button
                 className="secondary-button"
                 type="button"
-                onClick={resetTaskForm}
+                onClick={handleCancelTaskForm}
                 disabled={isSaving}
               >
                 Cancelar
@@ -768,19 +907,85 @@ export function CollaboratorProjectArea({
                   {task.description && <p>{task.description}</p>}
                   <time dateTime={task.due_date}>Prazo: {formatDateBR(task.due_date)}</time>
                 </div>
-                <button
-                  className="secondary-button"
-                  type="button"
-                  onClick={() => openTaskForEdit(task)}
-                  disabled={isSaving}
-                >
-                  Editar
-                </button>
+                <div className="table-actions">
+                  <button
+                    className="secondary-button"
+                    type="button"
+                    onClick={() => openTaskForEdit(task)}
+                    disabled={isSaving}
+                    aria-label={`Editar tarefa: ${task.title}`}
+                  >
+                    Editar
+                  </button>
+                  <button
+                    className="danger-button"
+                    type="button"
+                    aria-label={`Excluir tarefa: ${task.title}`}
+                    onClick={() => {
+                      setTaskDeleteError(null)
+                      setTaskToDelete(task)
+                    }}
+                    disabled={isSaving}
+                  >
+                    Excluir
+                  </button>
+                </div>
               </li>
             ))}
           </ul>
         )}
       </section>
+
+      {discardTarget && (
+        <ConfirmDialog
+          title="Descartar alterações?"
+          message="As alterações não salvas serão perdidas."
+          confirmLabel="Descartar"
+          busyLabel="Descartando..."
+          isBusy={false}
+          error={null}
+          onConfirm={handleConfirmDiscard}
+          onClose={() => setDiscardTarget(null)}
+        />
+      )}
+
+      {activityToDelete && (
+        <ConfirmDialog
+          title="Excluir atividade"
+          message={
+            <>
+              Excluir a atividade de <strong>{formatDateBR(activityToDelete.activity_date)}</strong>{' '}
+              ({activityToDelete.description})? As horas e o pagamento dela sairão dos totais. Esta
+              ação é irreversível.
+            </>
+          }
+          isBusy={isSaving}
+          error={activityDeleteError}
+          onConfirm={handleConfirmDeleteActivity}
+          onClose={() => {
+            setActivityToDelete(null)
+            setActivityDeleteError(null)
+          }}
+        />
+      )}
+
+      {taskToDelete && (
+        <ConfirmDialog
+          title="Excluir tarefa"
+          message={
+            <>
+              Excluir a tarefa <strong>{taskToDelete.title}</strong>? Esta ação é irreversível.
+            </>
+          }
+          isBusy={isSaving}
+          error={taskDeleteError}
+          onConfirm={handleConfirmDeleteTask}
+          onClose={() => {
+            setTaskToDelete(null)
+            setTaskDeleteError(null)
+          }}
+        />
+      )}
     </div>
   )
 }

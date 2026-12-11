@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { Project } from '../../../shared/project'
 import { useProjectWorkspace } from '../hooks/useProjectWorkspace'
 import { formatProjectStatus } from '../utils/formatters'
@@ -50,7 +50,23 @@ export function ProjectWorkspace({
   onBack
 }: ProjectWorkspaceProps): React.JSX.Element {
   const [selectedProductDraft, setSelectedProductDraft] = useState<ProductSearchResult | null>(null)
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([])
   const workspace = useProjectWorkspace(project.id)
+
+  function handleTabsKeyDown(event: React.KeyboardEvent<HTMLElement>): void {
+    const currentIndex = tabs.findIndex((tab) => tab.id === activeTab)
+    let nextIndex: number
+    if (event.key === 'ArrowRight') nextIndex = (currentIndex + 1) % tabs.length
+    else if (event.key === 'ArrowLeft') nextIndex = (currentIndex - 1 + tabs.length) % tabs.length
+    else if (event.key === 'Home') nextIndex = 0
+    else if (event.key === 'End') nextIndex = tabs.length - 1
+    else return
+
+    event.preventDefault()
+    const nextTab = tabs[nextIndex]
+    onTabChange(nextTab.id)
+    tabRefs.current[nextIndex]?.focus()
+  }
 
   function openProductInExpenses(product: ProductSearchResult): void {
     setSelectedProductDraft(product)
@@ -70,12 +86,24 @@ export function ProjectWorkspace({
         <span className="status-value">{formatProjectStatus(project.status)}</span>
       </header>
 
-      <nav className="workspace-tabs" aria-label={`Seções do projeto ${project.name}`}>
-        {tabs.map((tab) => (
+      <nav
+        className="workspace-tabs"
+        role="tablist"
+        aria-label={`Seções do projeto ${project.name}`}
+        onKeyDown={handleTabsKeyDown}
+      >
+        {tabs.map((tab, index) => (
           <button
             key={tab.id}
+            ref={(element) => {
+              tabRefs.current[index] = element
+            }}
+            id={`workspace-tab-${tab.id}`}
             type="button"
-            aria-pressed={activeTab === tab.id}
+            role="tab"
+            aria-selected={activeTab === tab.id}
+            aria-controls={`workspace-panel-${activeTab}`}
+            tabIndex={activeTab === tab.id ? 0 : -1}
             onClick={() => onTabChange(tab.id)}
           >
             {tab.label}
@@ -94,9 +122,32 @@ export function ProjectWorkspace({
           <p className="notice error-notice" role="alert">
             Não foi possível carregar os dados deste projeto: {workspace.error}
           </p>
+          <div className="workspace-form-actions">
+            <button className="secondary-button" type="button" onClick={workspace.retryLoad}>
+              Tentar novamente
+            </button>
+          </div>
         </section>
       ) : (
-        <>
+        <div
+          role="tabpanel"
+          id={`workspace-panel-${activeTab}`}
+          aria-labelledby={`workspace-tab-${activeTab}`}
+        >
+          {workspace.loadWarnings.length > 0 && (
+            <p className="notice" role="alert">
+              Não foi possível carregar: {workspace.loadWarnings.join(', ')}. As demais seções estão
+              disponíveis.{' '}
+              <button
+                className="secondary-button"
+                type="button"
+                onClick={workspace.retryLoad}
+                disabled={workspace.isLoading}
+              >
+                Tentar novamente
+              </button>
+            </p>
+          )}
           {activeTab === 'dashboard' && (
             <ProjectDashboardTab
               projectName={project.name}
@@ -115,11 +166,14 @@ export function ProjectWorkspace({
               isSaving={workspace.isSaving}
               onAssign={workspace.assignCollaborator}
               onCreateCollaborator={workspace.createCollaborator}
+              onUpdateCollaborator={workspace.updateCollaborator}
               onCreateActivity={workspace.createActivity}
               onImportActivities={workspace.importActivities}
               onUpdateActivity={workspace.updateActivity}
+              onDeleteActivity={workspace.deleteActivity}
               onCreateTask={workspace.createTask}
               onUpdateTask={workspace.updateTask}
+              onDeleteTask={workspace.deleteTask}
               onRemove={workspace.removeCollaborator}
             />
           )}
@@ -131,6 +185,7 @@ export function ProjectWorkspace({
               onSave={(input) =>
                 'id' in input ? workspace.updateMeeting(input) : workspace.createMeeting(input)
               }
+              onDelete={workspace.deleteMeeting}
             />
           )}
           {activeTab === 'agenda' && (
@@ -153,8 +208,10 @@ export function ProjectWorkspace({
               onSave={(input) =>
                 'id' in input ? workspace.updateActivity(input) : workspace.createActivity(input)
               }
+              onDeleteActivity={workspace.deleteActivity}
               onUploadDocument={workspace.uploadDocument}
               onOpenDocument={workspace.openDocument}
+              onDeleteDocument={workspace.deleteDocument}
             />
           )}
           <div hidden={activeTab !== 'expenses'}>
@@ -201,7 +258,7 @@ export function ProjectWorkspace({
           {activeTab === 'quotations' && (
             <PartQuotationsTab projectId={project.id} onProductSelected={openProductInExpenses} />
           )}
-        </>
+        </div>
       )}
     </section>
   )

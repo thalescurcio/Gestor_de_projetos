@@ -7,6 +7,7 @@ import type {
   ProjectReference
 } from '../../../../shared/project-workspace'
 import { getFileExtension, maximumExpenseDocumentSizeBytes } from '../../utils/expense-document'
+import { ConfirmDialog } from '../ConfirmDialog'
 
 interface ProjectDocumentsTabProps {
   projectId: number
@@ -84,6 +85,9 @@ export function ProjectDocumentsTab({
   const [isAddingLink, setIsAddingLink] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [referenceToDelete, setReferenceToDelete] = useState<ProjectReference | null>(null)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [isDeletingReference, setIsDeletingReference] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const filteredReferences = useMemo(() => {
@@ -187,13 +191,17 @@ export function ProjectDocumentsTab({
     }
   }
 
-  async function handleDeleteReference(reference: ProjectReference): Promise<void> {
-    if (!window.confirm(`Remover "${reference.title}"?`)) return
-    setError(null)
+  async function handleConfirmDeleteReference(): Promise<void> {
+    if (!referenceToDelete) return
+    setDeleteError(null)
+    setIsDeletingReference(true)
     try {
-      await onDelete({ id: reference.id, project_id: projectId })
+      await onDelete({ id: referenceToDelete.id, project_id: projectId })
+      setReferenceToDelete(null)
     } catch (cause) {
-      setError(getErrorMessage(cause, 'Não foi possível remover o documento.'))
+      setDeleteError(getErrorMessage(cause, 'Não foi possível remover o documento.'))
+    } finally {
+      setIsDeletingReference(false)
     }
   }
 
@@ -375,13 +383,18 @@ export function ProjectDocumentsTab({
                   className="secondary-button"
                   type="button"
                   onClick={() => void handleOpenReference(reference)}
+                  aria-label={`Abrir: ${reference.title}`}
                 >
                   Abrir
                 </button>
                 <button
-                  className="secondary-button"
+                  className="danger-button"
                   type="button"
-                  onClick={() => void handleDeleteReference(reference)}
+                  aria-label={`Remover: ${reference.title}`}
+                  onClick={() => {
+                    setDeleteError(null)
+                    setReferenceToDelete(reference)
+                  }}
                 >
                   Remover
                 </button>
@@ -395,6 +408,27 @@ export function ProjectDocumentsTab({
         Documentos adicionados somente a esta aba ficam guardados no projeto e não são vinculados a
         despesas, atividades ou colaboradores.
       </p>
+
+      {referenceToDelete && (
+        <ConfirmDialog
+          title="Remover documento"
+          message={
+            <>
+              Remover <strong>{referenceToDelete.title}</strong>? Se for um arquivo, ele será
+              removido permanentemente. Esta ação é irreversível.
+            </>
+          }
+          confirmLabel="Remover"
+          busyLabel="Removendo..."
+          isBusy={isDeletingReference}
+          error={deleteError}
+          onConfirm={handleConfirmDeleteReference}
+          onClose={() => {
+            setReferenceToDelete(null)
+            setDeleteError(null)
+          }}
+        />
+      )}
     </section>
   )
 }

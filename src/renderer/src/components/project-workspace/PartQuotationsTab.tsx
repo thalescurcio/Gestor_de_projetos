@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { formatCep, formatCurrencyBRL, getErrorMessage } from '../../utils/formatters'
 import type { ProductSearchResult, Quotation } from '../../../../shared/quotation'
+import { ConfirmDialog } from '../ConfirmDialog'
 
 interface PartQuotationsTabProps {
   projectId: number
@@ -20,6 +21,8 @@ export function PartQuotationsTab({
   const [products, setProducts] = useState<ProductSearchResult[]>([])
   const [isSearching, setIsSearching] = useState(false)
   const [isDeletingId, setIsDeletingId] = useState<number | null>(null)
+  const [quotationToDelete, setQuotationToDelete] = useState<Quotation | null>(null)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
   const [searchError, setSearchError] = useState<string | null>(null)
   const [productLink, setProductLink] = useState('')
   const [linkedProduct, setLinkedProduct] = useState<ProductSearchResult | null>(null)
@@ -88,16 +91,17 @@ export function PartQuotationsTab({
     }
   }
 
-  async function handleDeleteQuotation(quotation: Quotation): Promise<void> {
-    if (!window.confirm(`Excluir a cotação de "${quotation.product_name}"?`)) return
+  async function handleConfirmDeleteQuotation(): Promise<void> {
+    if (!quotationToDelete) return
 
-    setHistoryError(null)
-    setIsDeletingId(quotation.id)
+    setDeleteError(null)
+    setIsDeletingId(quotationToDelete.id)
     try {
-      await window.api.quotations.delete({ id: quotation.id, project_id: projectId })
-      setQuotations((current) => current.filter((item) => item.id !== quotation.id))
+      await window.api.quotations.delete({ id: quotationToDelete.id, project_id: projectId })
+      setQuotations((current) => current.filter((item) => item.id !== quotationToDelete.id))
+      setQuotationToDelete(null)
     } catch (cause) {
-      setHistoryError(getErrorMessage(cause, 'Não foi possível excluir a cotação.'))
+      setDeleteError(getErrorMessage(cause, 'Não foi possível excluir a cotação.'))
     } finally {
       setIsDeletingId(null)
     }
@@ -278,12 +282,16 @@ export function PartQuotationsTab({
                     <td>{formatCep(quotation.delivery_cep)}</td>
                     <td>
                       <button
-                        className="secondary-button"
+                        className="danger-button"
                         type="button"
-                        onClick={() => void handleDeleteQuotation(quotation)}
+                        aria-label={`Excluir cotação: ${quotation.product_name}`}
+                        onClick={() => {
+                          setDeleteError(null)
+                          setQuotationToDelete(quotation)
+                        }}
                         disabled={isDeletingId !== null}
                       >
-                        {isDeletingId === quotation.id ? 'Excluindo...' : 'Excluir'}
+                        Excluir
                       </button>
                     </td>
                   </tr>
@@ -293,6 +301,25 @@ export function PartQuotationsTab({
           </div>
         )}
       </section>
+
+      {quotationToDelete && (
+        <ConfirmDialog
+          title="Excluir cotação"
+          message={
+            <>
+              Excluir a cotação de <strong>{quotationToDelete.product_name}</strong>? Esta ação é
+              irreversível.
+            </>
+          }
+          isBusy={isDeletingId !== null}
+          error={deleteError}
+          onConfirm={handleConfirmDeleteQuotation}
+          onClose={() => {
+            setQuotationToDelete(null)
+            setDeleteError(null)
+          }}
+        />
+      )}
     </div>
   )
 }

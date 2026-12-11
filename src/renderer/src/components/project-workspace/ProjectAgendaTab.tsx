@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type {
   DeleteProjectEventInput,
   ProjectEvent,
@@ -11,6 +11,7 @@ import {
   getErrorMessage,
   getTodayIsoDate
 } from '../../utils/formatters'
+import { ConfirmDialog } from '../ConfirmDialog'
 
 interface ProjectAgendaTabProps {
   projectId: number
@@ -52,6 +53,43 @@ export function ProjectAgendaTab({
   const [eventTime, setEventTime] = useState('09:00')
   const [eventType, setEventType] = useState<ProjectEventType>('reuniao')
   const [error, setError] = useState<string | null>(null)
+  const [eventToDelete, setEventToDelete] = useState<ProjectEvent | null>(null)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [isDiscardConfirmOpen, setIsDiscardConfirmOpen] = useState(false)
+  const dayButtonRefs = useRef(new Map<string, HTMLButtonElement | null>())
+  const shouldFocusSelectedDay = useRef(false)
+
+  useEffect(() => {
+    if (!shouldFocusSelectedDay.current) return
+    shouldFocusSelectedDay.current = false
+    dayButtonRefs.current.get(selectedDate)?.focus()
+  }, [selectedDate])
+
+  function handleCalendarKeyDown(event: React.KeyboardEvent<HTMLDivElement>): void {
+    const nextDate = new Date(`${selectedDate}T00:00:00`)
+    if (event.key === 'ArrowRight') nextDate.setDate(nextDate.getDate() + 1)
+    else if (event.key === 'ArrowLeft') nextDate.setDate(nextDate.getDate() - 1)
+    else if (event.key === 'ArrowDown') nextDate.setDate(nextDate.getDate() + 7)
+    else if (event.key === 'ArrowUp') nextDate.setDate(nextDate.getDate() - 7)
+    else if (event.key === 'Home') nextDate.setDate(nextDate.getDate() - nextDate.getDay())
+    else if (event.key === 'End') nextDate.setDate(nextDate.getDate() + (6 - nextDate.getDay()))
+    else return
+
+    event.preventDefault()
+    shouldFocusSelectedDay.current = true
+    selectDate(nextDate)
+  }
+
+  const isFormDirty = eventTitle.trim() !== '' || eventDescription.trim() !== ''
+
+  function handleCancelForm(): void {
+    if (isFormDirty) {
+      setIsDiscardConfirmOpen(true)
+    } else {
+      setIsFormOpen(false)
+      setError(null)
+    }
+  }
 
   const eventsByDate = useMemo(() => {
     const groupedEvents = new Map<string, ProjectEvent[]>()
@@ -108,6 +146,10 @@ export function ProjectAgendaTab({
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault()
     setError(null)
+    if (!eventTitle.trim()) {
+      setError('Informe o título do evento.')
+      return
+    }
     try {
       await onCreate({
         project_id: projectId,
@@ -125,12 +167,14 @@ export function ProjectAgendaTab({
     }
   }
 
-  async function handleDelete(eventId: number): Promise<void> {
-    setError(null)
+  async function handleConfirmDelete(): Promise<void> {
+    if (!eventToDelete) return
+    setDeleteError(null)
     try {
-      await onDelete({ id: eventId, project_id: projectId })
+      await onDelete({ id: eventToDelete.id, project_id: projectId })
+      setEventToDelete(null)
     } catch (cause) {
-      setError(getErrorMessage(cause, 'Não foi possível excluir o evento. Tente novamente.'))
+      setDeleteError(getErrorMessage(cause, 'Não foi possível excluir o evento. Tente novamente.'))
     }
   }
 
@@ -185,7 +229,12 @@ export function ProjectAgendaTab({
             </span>
           ))}
         </div>
-        <div className="agenda-calendar-grid" role="group" aria-label="Dias do mês">
+        <div
+          className="agenda-calendar-grid"
+          role="group"
+          aria-label="Dias do mês"
+          onKeyDown={handleCalendarKeyDown}
+        >
           {calendarDays.map((date) => {
             const dateValue = formatIsoDate(date)
             const dayEvents = eventsByDate.get(dateValue) ?? []
@@ -200,9 +249,14 @@ export function ProjectAgendaTab({
 
             return (
               <button
+                ref={(element) => {
+                  if (element) dayButtonRefs.current.set(dateValue, element)
+                  else dayButtonRefs.current.delete(dateValue)
+                }}
                 className={dayClassName}
                 key={dateValue}
                 type="button"
+                tabIndex={selectedDate === dateValue ? 0 : -1}
                 aria-label={`${accessibleDateFormatter.format(date)}${
                   dayEvents.length > 0
                     ? `, ${dayEvents.length} ${dayEvents.length === 1 ? 'evento' : 'eventos'}`
@@ -241,7 +295,7 @@ export function ProjectAgendaTab({
         </div>
 
         {isFormOpen && (
-          <form className="workspace-form agenda-event-form" onSubmit={handleSubmit}>
+          <form className="workspace-form" onSubmit={handleSubmit}>
             <h4>Novo evento</h4>
             <div className="workspace-form-grid workspace-form-grid-three">
               <div className="form-field">
@@ -313,10 +367,7 @@ export function ProjectAgendaTab({
                 className="secondary-button"
                 type="button"
                 disabled={isSaving}
-                onClick={() => {
-                  setIsFormOpen(false)
-                  setError(null)
-                }}
+                onClick={handleCancelForm}
               >
                 Cancelar
               </button>
@@ -354,7 +405,10 @@ export function ProjectAgendaTab({
                   type="button"
                   aria-label={`Excluir evento: ${item.title}`}
                   disabled={isSaving}
-                  onClick={() => void handleDelete(item.id)}
+                  onClick={() => {
+                    setDeleteError(null)
+                    setEventToDelete(item)
+                  }}
                 >
                   Excluir
                 </button>
@@ -363,6 +417,43 @@ export function ProjectAgendaTab({
           </div>
         )}
       </section>
+
+      {isDiscardConfirmOpen && (
+        <ConfirmDialog
+          title="Descartar alterações?"
+          message="As alterações não salvas do evento serão perdidas."
+          confirmLabel="Descartar"
+          busyLabel="Descartando..."
+          isBusy={false}
+          error={null}
+          onConfirm={async () => {
+            setIsDiscardConfirmOpen(false)
+            setIsFormOpen(false)
+            setError(null)
+          }}
+          onClose={() => setIsDiscardConfirmOpen(false)}
+        />
+      )}
+
+      {eventToDelete && (
+        <ConfirmDialog
+          title="Excluir evento"
+          message={
+            <>
+              Excluir o evento <strong>{eventToDelete.title}</strong> de{' '}
+              {formatDateBR(eventToDelete.event_date)} às {eventToDelete.event_time}? Esta ação é
+              irreversível.
+            </>
+          }
+          isBusy={isSaving}
+          error={deleteError}
+          onConfirm={handleConfirmDelete}
+          onClose={() => {
+            setEventToDelete(null)
+            setDeleteError(null)
+          }}
+        />
+      )}
     </div>
   )
 }

@@ -6,6 +6,7 @@ interface UseProjectsResult {
   isLoading: boolean
   isSaving: boolean
   error: string | null
+  reloadProjects: () => void
   createProject: (input: CreateProjectInput) => Promise<void>
   updateProject: (input: UpdateProjectInput) => Promise<void>
   deleteProject: (id: number) => Promise<void>
@@ -16,6 +17,7 @@ export function useProjects(): UseProjectsResult {
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [loadAttempt, setLoadAttempt] = useState(0)
 
   useEffect(() => {
     let isActive = true
@@ -40,7 +42,13 @@ export function useProjects(): UseProjectsResult {
     return () => {
       isActive = false
     }
-  }, [])
+  }, [loadAttempt])
+
+  function reloadProjects(): void {
+    setError(null)
+    setIsLoading(true)
+    setLoadAttempt((attempt) => attempt + 1)
+  }
 
   async function createProject(input: CreateProjectInput): Promise<void> {
     setIsSaving(true)
@@ -84,5 +92,14 @@ export function useProjects(): UseProjectsResult {
     setProjects((currentProjects) => currentProjects.filter((project) => project.id !== id))
   }
 
-  return { projects, isLoading, isSaving, error, createProject, updateProject, deleteProject }
+  return {
+    projects,
+    isLoading,
+    isSaving,
+    error,
+    reloadProjects,
+    createProject,
+    updateProject,
+    deleteProject
+  }
 }

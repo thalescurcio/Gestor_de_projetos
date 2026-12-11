@@ -143,4 +143,54 @@ describe('daily activities import IPC', () => {
       count: 0
     })
   })
+
+  it('deletes a daily activity scoped to its project', () => {
+    const createHandler = ipcHandlers.get('daily-activities:create')
+    const deleteHandler = ipcHandlers.get('daily-activities:delete')
+    if (!createHandler || !deleteHandler)
+      throw new Error('Os handlers de atividades não foram registrados.')
+
+    const created = createHandler(
+      {},
+      {
+        project_id: 1,
+        collaborator_id: 2,
+        activity_date: '2026-01-05',
+        description: 'Atividade para excluir',
+        hours_worked: 2
+      }
+    ) as { id: number }
+
+    deleteHandler({}, { id: created.id, project_id: 1 })
+
+    expect(database.prepare('SELECT COUNT(*) AS count FROM daily_activities').get()).toEqual({
+      count: 0
+    })
+  })
+
+  it('rejects deleting an activity from another project and invalid payloads', () => {
+    const createHandler = ipcHandlers.get('daily-activities:create')
+    const deleteHandler = ipcHandlers.get('daily-activities:delete')
+    if (!createHandler || !deleteHandler)
+      throw new Error('Os handlers de atividades não foram registrados.')
+
+    const created = createHandler(
+      {},
+      {
+        project_id: 1,
+        collaborator_id: 2,
+        activity_date: '2026-01-05',
+        description: 'Atividade protegida',
+        hours_worked: 1
+      }
+    ) as { id: number }
+
+    expect(() => deleteHandler({}, { id: created.id, project_id: 999 })).toThrow(
+      'não foi encontrado neste projeto'
+    )
+    expect(() => deleteHandler({}, { id: 'x', project_id: 1 })).toThrow('inválido')
+    expect(database.prepare('SELECT COUNT(*) AS count FROM daily_activities').get()).toEqual({
+      count: 1
+    })
+  })
 })

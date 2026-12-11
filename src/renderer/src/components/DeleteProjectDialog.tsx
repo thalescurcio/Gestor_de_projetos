@@ -14,6 +14,7 @@ const deletedItems = [
   'Atividades do diário e pagamentos registrados',
   'Relatórios de reunião',
   'Eventos da agenda',
+  'Etapas burocráticas',
   'Vínculos e tarefas da equipe',
   'Cotações de peças',
   'Documentos, links e arquivos anexados do projeto'
@@ -33,6 +34,7 @@ export function DeleteProjectDialog({
     if (!dialog) return
 
     if (!dialog.open) dialog.showModal()
+    dialog.querySelector<HTMLElement>('.dialog-actions .secondary-button')?.focus()
 
     return () => {
       if (dialog.open) dialog.close()

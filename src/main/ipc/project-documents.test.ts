@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
@@ -6,7 +14,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const holder = vi.hoisted(() => ({
   handlers: new Map<string, (...args: unknown[]) => unknown>(),
-  userDataPath: ''
+  userDataPath: '',
+  dialogFilePaths: [] as string[]
 }))
 
 vi.mock('electron', () => ({
@@ -19,10 +28,10 @@ vi.mock('electron', () => ({
     getPath: (): string => holder.userDataPath
   },
   dialog: {
-    showOpenDialog: async (): Promise<{ canceled: boolean; filePaths: string[] }> => ({
-      canceled: true,
-      filePaths: []
-    })
+    showOpenDialog: async (): Promise<{ canceled: boolean; filePaths: string[] }> =>
+      holder.dialogFilePaths.length === 0
+        ? { canceled: true, filePaths: [] }
+        : { canceled: false, filePaths: holder.dialogFilePaths }
   },
   shell: {
     openPath: async (): Promise<string> => ''
@@ -35,7 +44,7 @@ function sql(filename: string): string {
   return readFileSync(join(__dirname, '../db/migrations', filename), 'utf-8')
 }
 
-describe('project documents delete IPC', () => {
+describe('project documents IPC', () => {
   let database: Database.Database
   let userDataPath: string
   let documentId: number
@@ -43,6 +52,7 @@ describe('project documents delete IPC', () => {
 
   beforeEach(() => {
     holder.handlers.clear()
+    holder.dialogFilePaths = []
     userDataPath = mkdtempSync(join(tmpdir(), 'gestor-docs-test-'))
     holder.userDataPath = userDataPath
 
@@ -117,5 +127,137 @@ describe('project documents delete IPC', () => {
   it('rejects invalid payloads', async () => {
     await expect(deleteHandler()({}, { id: 'x', project_id: 1 })).rejects.toThrow('inválidos')
     await expect(deleteHandler()({}, null)).rejects.toThrow('inválidos')
+  })
+
+  function uploadHandler(): (...args: unknown[]) => unknown {
+    const handler = holder.handlers.get('project-documents:upload')
+    if (!handler) throw new Error('O handler de upload não foi registrado.')
+    return handler
+  }
+
+  function createSourceFile(name: string): string {
+    const sourceDirectory = join(userDataPath, 'sources')
+    mkdirSync(sourceDirectory, { recursive: true })
+    const sourcePath = join(sourceDirectory, name)
+    writeFileSync(sourcePath, `conteudo-${name}`)
+    return sourcePath
+  }
+
+  it('stores every selected file on multi-upload', async () => {
+    holder.dialogFilePaths = [createSourceFile('nota.pdf'), createSourceFile('recibo.txt')]
+
+    const uploaded = (await uploadHandler()(
+      {},
+      {
+        project_id: 1,
+        collaborator_id: null,
+        daily_activity_id: null,
+        expense_id: null
+      }
+    )) as Array<{ original_name: string }>
+
+    expect(uploaded.map((document) => document.original_name)).toEqual(['nota.pdf', 'recibo.txt'])
+    expect(
+      database
+        .prepare(
+          'SELECT COUNT(*) AS count FROM project_documents WHERE project_id = 1 AND original_name IN (?, ?)'
+        )
+        .get('nota.pdf', 'recibo.txt')
+    ).toEqual({ count: 2 })
+    expect(readdirSync(join(userDataPath, 'project-documents', '1'))).toHaveLength(2)
+  })
+
+  it('rolls back stored files when a later selected file is invalid', async () => {
+    holder.dialogFilePaths = [createSourceFile('valido.pdf'), createSourceFile('invalido.exe')]
+
+    await expect(
+      uploadHandler()(
+        {},
+        {
+          project_id: 1,
+          collaborator_id: null,
+          daily_activity_id: null,
+          expense_id: null
+        }
+      )
+    ).rejects.toThrow('não permitido')
+
+    expect(
+      database
+        .prepare('SELECT COUNT(*) AS count FROM project_documents WHERE original_name = ?')
+        .get('valido.pdf')
+    ).toEqual({ count: 0 })
+    expect(readdirSync(join(userDataPath, 'project-documents', '1'))).toEqual([])
+  })
+
+  it('rejects links to unassigned collaborators and activities from another project', async () => {
+    database
+      .prepare(
+        "INSERT INTO collaborators (id, name, email, role, default_hourly_rate, is_active) VALUES (5, 'Ana Souza', 'ana@exemplo.com', 'Técnica', 50, 1)"
+      )
+      .run()
+    const activityResult = database
+      .prepare(
+        `INSERT INTO daily_activities (project_id, collaborator_id, activity_date, description)
+         VALUES (1, 5, '2026-01-05', 'Atividade da Ana')`
+      )
+      .run()
+    const activityId = Number(activityResult.lastInsertRowid)
+
+    await expect(
+      uploadHandler()(
+        {},
+        {
+          project_id: 1,
+          collaborator_id: 5,
+          daily_activity_id: null,
+          expense_id: null
+        }
+      )
+    ).rejects.toThrow('Associe o colaborador ao projeto')
+
+    await expect(
+      uploadHandler()(
+        {},
+        {
+          project_id: 2,
+          collaborator_id: null,
+          daily_activity_id: activityId,
+          expense_id: null
+        }
+      )
+    ).rejects.toThrow('não pertence a este projeto')
+  })
+
+  it('accepts links to an assigned collaborator and their project activity', async () => {
+    database
+      .prepare(
+        "INSERT INTO collaborators (id, name, email, role, default_hourly_rate, is_active) VALUES (5, 'Ana Souza', 'ana@exemplo.com', 'Técnica', 50, 1)"
+      )
+      .run()
+    database
+      .prepare('INSERT INTO project_collaborators (project_id, collaborator_id) VALUES (1, 5)')
+      .run()
+    const activityResult = database
+      .prepare(
+        `INSERT INTO daily_activities (project_id, collaborator_id, activity_date, description)
+         VALUES (1, 5, '2026-01-05', 'Atividade da Ana')`
+      )
+      .run()
+
+    holder.dialogFilePaths = [createSourceFile('comprovante-ana.pdf')]
+    const uploaded = (await uploadHandler()(
+      {},
+      {
+        project_id: 1,
+        collaborator_id: 5,
+        daily_activity_id: Number(activityResult.lastInsertRowid),
+        expense_id: null
+      }
+    )) as Array<{ collaborator_id: number | null; daily_activity_id: number | null }>
+
+    expect(uploaded).toHaveLength(1)
+    expect(uploaded[0]?.collaborator_id).toBe(5)
+    expect(uploaded[0]?.daily_activity_id).toBe(Number(activityResult.lastInsertRowid))
   })
 })

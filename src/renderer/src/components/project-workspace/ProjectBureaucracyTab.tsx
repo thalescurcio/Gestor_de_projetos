@@ -7,6 +7,7 @@ import type {
   UpdateBureaucraticStepInput
 } from '../../../../shared/project-workspace'
 import { formatDateBR, getErrorMessage } from '../../utils/formatters'
+import { ConfirmDialog } from '../ConfirmDialog'
 
 interface ProjectBureaucracyTabProps {
   projectId: number
@@ -54,6 +55,24 @@ export function ProjectBureaucracyTab({
   const [dueDate, setDueDate] = useState('')
   const [statusFilter, setStatusFilter] = useState<'all' | BureaucraticStepStatus>('all')
   const [error, setError] = useState<string | null>(null)
+  const [stepToDelete, setStepToDelete] = useState<BureaucraticStep | null>(null)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [isDiscardConfirmOpen, setIsDiscardConfirmOpen] = useState(false)
+
+  const isFormDirty = editingStep
+    ? title !== editingStep.title ||
+      description !== editingStep.description ||
+      status !== editingStep.status ||
+      dueDate !== (editingStep.due_date ?? '')
+    : title.trim() !== '' || description.trim() !== '' || dueDate !== ''
+
+  function handleCancelForm(): void {
+    if (isFormDirty) {
+      setIsDiscardConfirmOpen(true)
+    } else {
+      closeForm()
+    }
+  }
 
   const summary = useMemo(() => {
     let pending = 0
@@ -161,14 +180,15 @@ export function ProjectBureaucracyTab({
     }
   }
 
-  async function handleDelete(step: BureaucraticStep): Promise<void> {
-    if (!window.confirm(`Excluir a etapa "${step.title}"?`)) return
-    setError(null)
+  async function handleConfirmDelete(): Promise<void> {
+    if (!stepToDelete) return
+    setDeleteError(null)
     try {
-      await onDelete({ id: step.id, project_id: projectId })
-      if (editingStep?.id === step.id) closeForm()
+      await onDelete({ id: stepToDelete.id, project_id: projectId })
+      if (editingStep?.id === stepToDelete.id) closeForm()
+      setStepToDelete(null)
     } catch (cause) {
-      setError(
+      setDeleteError(
         getErrorMessage(cause, 'Não foi possível excluir a etapa burocrática. Tente novamente.')
       )
     }
@@ -290,7 +310,7 @@ export function ProjectBureaucracyTab({
               className="secondary-button"
               type="button"
               disabled={isSaving}
-              onClick={closeForm}
+              onClick={handleCancelForm}
             >
               Cancelar
             </button>
@@ -349,6 +369,7 @@ export function ProjectBureaucracyTab({
                   type="button"
                   disabled={isSaving}
                   onClick={() => openEditForm(step)}
+                  aria-label={`Editar etapa: ${step.title}`}
                 >
                   Editar
                 </button>
@@ -357,7 +378,10 @@ export function ProjectBureaucracyTab({
                   type="button"
                   aria-label={`Excluir etapa: ${step.title}`}
                   disabled={isSaving}
-                  onClick={() => void handleDelete(step)}
+                  onClick={() => {
+                    setDeleteError(null)
+                    setStepToDelete(step)
+                  }}
                 >
                   Excluir
                 </button>
@@ -365,6 +389,40 @@ export function ProjectBureaucracyTab({
             </li>
           ))}
         </ul>
+      )}
+
+      {isDiscardConfirmOpen && (
+        <ConfirmDialog
+          title="Descartar alterações?"
+          message="As alterações não salvas da etapa serão perdidas."
+          confirmLabel="Descartar"
+          busyLabel="Descartando..."
+          isBusy={false}
+          error={null}
+          onConfirm={async () => {
+            setIsDiscardConfirmOpen(false)
+            closeForm()
+          }}
+          onClose={() => setIsDiscardConfirmOpen(false)}
+        />
+      )}
+
+      {stepToDelete && (
+        <ConfirmDialog
+          title="Excluir etapa burocrática"
+          message={
+            <>
+              Excluir a etapa <strong>{stepToDelete.title}</strong>? Esta ação é irreversível.
+            </>
+          }
+          isBusy={isSaving}
+          error={deleteError}
+          onConfirm={handleConfirmDelete}
+          onClose={() => {
+            setStepToDelete(null)
+            setDeleteError(null)
+          }}
+        />
       )}
     </section>
   )

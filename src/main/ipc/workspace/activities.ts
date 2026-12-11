@@ -153,6 +153,27 @@ export function registerDailyActivityHandlers(database: Database.Database): void
 
     return getDailyActivity(database, input.project_id, value.id)
   })
+
+  ipcMain.handle('daily-activities:delete', (_event, value: unknown): void => {
+    const input = asRecord(value)
+    if (!input) throw new Error('Os dados do registro diário são inválidos.')
+    const id = requireId(input.id, 'registro')
+    const projectId = requireId(input.project_id, 'projeto')
+    deleteDailyActivity(database, id, projectId)
+  })
+}
+
+export function deleteDailyActivity(
+  database: Database.Database,
+  id: number,
+  projectId: number
+): void {
+  const result = database
+    .prepare<[number, number]>('DELETE FROM daily_activities WHERE id = ? AND project_id = ?')
+    .run(id, projectId)
+  if (result.changes === 0) {
+    throw new Error('O registro diário não foi encontrado neste projeto.')
+  }
 }
 
 function isDailyActivityInput(value: unknown): value is DailyActivityInput {

@@ -8,7 +8,7 @@ import type {
   ProjectDocument,
   UploadProjectDocumentInput
 } from '../../shared/project-workspace'
-import { assertProjectExists } from '../db/assertions'
+import { assertCollaboratorAssigned, assertProjectExists } from '../db/assertions'
 import { asRecord, getErrorMessage, isPositiveId } from '../utils/validation'
 
 interface ProjectDocumentRow extends ProjectDocument {
@@ -88,12 +88,17 @@ export function registerProjectDocumentHandlers(database: Database.Database): vo
 
   ipcMain.handle(
     'project-documents:upload',
-    async (_event, value: unknown): Promise<ProjectDocument | null> => {
+    async (_event, value: unknown): Promise<ProjectDocument[]> => {
       if (!isUploadProjectDocumentInput(value)) {
         throw new Error('Os dados do documento são inválidos.')
       }
 
       assertProjectExists(database, value.project_id)
+      assertCollaboratorAssigned(database, value.project_id, value.collaborator_id)
+
+      if (value.daily_activity_id !== null) {
+        assertDailyActivityBelongsToProject(database, value.project_id, value.daily_activity_id)
+      }
 
       if (value.expense_id !== null) {
         assertExpenseBelongsToProject(database, value.project_id, value.expense_id)
@@ -110,10 +115,30 @@ export function registerProjectDocumentHandlers(database: Database.Database): vo
         ]
       })
 
-      if (result.canceled || result.filePaths.length === 0) return null
+      if (result.canceled || result.filePaths.length === 0) return []
 
-      // Upload only the first selected file (single upload per call)
-      return storeProjectDocument(database, result.filePaths[0], value)
+      const stored: Array<{ document: ProjectDocument; destinationPath: string }> = []
+      try {
+        for (const filePath of result.filePaths) {
+          stored.push(await storeProjectDocumentWithPath(database, filePath, value))
+        }
+      } catch (cause) {
+        for (const { document, destinationPath } of stored) {
+          database
+            .prepare<[number, number]>(
+              'DELETE FROM project_documents WHERE id = ? AND project_id = ?'
+            )
+            .run(document.id, value.project_id)
+          try {
+            await unlink(destinationPath)
+          } catch {
+            // Best-effort rollback cleanup of copies already stored.
+          }
+        }
+        throw cause
+      }
+
+      return stored.map(({ document }) => document)
     }
   )
 
@@ -217,6 +242,19 @@ export function registerProjectDocumentHandlers(database: Database.Database): vo
   })
 }
 
+function assertDailyActivityBelongsToProject(
+  database: Database.Database,
+  projectId: number,
+  dailyActivityId: number
+): void {
+  const activity = database
+    .prepare<[number, number], { id: number }>(
+      'SELECT id FROM daily_activities WHERE id = ? AND project_id = ?'
+    )
+    .get(dailyActivityId, projectId)
+  if (!activity) throw new Error('A atividade selecionada não pertence a este projeto.')
+}
+
 function assertExpenseBelongsToProject(
   database: Database.Database,
   projectId: number,
@@ -235,6 +273,15 @@ async function storeProjectDocument(
   sourcePath: string,
   input: UploadProjectDocumentInput
 ): Promise<ProjectDocument> {
+  const { document } = await storeProjectDocumentWithPath(database, sourcePath, input)
+  return document
+}
+
+async function storeProjectDocumentWithPath(
+  database: Database.Database,
+  sourcePath: string,
+  input: UploadProjectDocumentInput
+): Promise<{ document: ProjectDocument; destinationPath: string }> {
   const fileExtension = extname(basename(sourcePath)).toLowerCase()
 
   if (!allowedExtensions.includes(fileExtension)) {
@@ -286,7 +333,10 @@ async function storeProjectDocument(
         sourceStats.size
       )
 
-    return getProjectDocument(database, Number(insertResult.lastInsertRowid))
+    return {
+      document: getProjectDocument(database, Number(insertResult.lastInsertRowid)),
+      destinationPath
+    }
   } catch (cause) {
     try {
       await unlink(destinationPath)

@@ -14,10 +14,13 @@ import type {
   DailyActivityImportInput,
   DailyActivityImportResult,
   DailyActivityInput,
+  DeleteCollaboratorTaskInput,
+  DeleteDailyActivityInput,
   ProjectCollaborator,
   UpdateCollaboratorTaskInput,
   UpdateDailyActivityInput
 } from '../../../../shared/project-workspace'
+import { ConfirmDialog } from '../ConfirmDialog'
 
 interface ProjectTeamTabProps {
   projectId: number
@@ -28,11 +31,14 @@ interface ProjectTeamTabProps {
   isSaving: boolean
   onAssign: (collaboratorId: number) => Promise<void>
   onCreateCollaborator: (input: CreateCollaboratorInput) => Promise<void>
+  onUpdateCollaborator: (input: UpdateCollaboratorInput) => Promise<void>
   onCreateActivity: (input: DailyActivityInput) => Promise<void>
   onImportActivities: (input: DailyActivityImportInput) => Promise<DailyActivityImportResult>
   onUpdateActivity: (input: UpdateDailyActivityInput) => Promise<void>
+  onDeleteActivity: (input: DeleteDailyActivityInput) => Promise<void>
   onCreateTask: (input: CollaboratorTaskInput) => Promise<void>
   onUpdateTask: (input: UpdateCollaboratorTaskInput) => Promise<void>
+  onDeleteTask: (input: DeleteCollaboratorTaskInput) => Promise<void>
   onRemove: (collaboratorId: number) => Promise<void>
 }
 
@@ -45,16 +51,22 @@ export function ProjectTeamTab({
   isSaving,
   onAssign,
   onCreateCollaborator,
+  onUpdateCollaborator,
   onCreateActivity,
   onImportActivities,
   onUpdateActivity,
+  onDeleteActivity,
   onCreateTask,
   onUpdateTask,
+  onDeleteTask,
   onRemove
 }: ProjectTeamTabProps): React.JSX.Element {
   const [selectedCollaboratorId, setSelectedCollaboratorId] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false)
+  const [collaboratorToEdit, setCollaboratorToEdit] = useState<ProjectCollaborator | null>(null)
+  const [collaboratorToRemove, setCollaboratorToRemove] = useState<ProjectCollaborator | null>(null)
+  const [removeError, setRemoveError] = useState<string | null>(null)
   const [selectedCollaborator, setSelectedCollaborator] = useState<ProjectCollaborator | null>(null)
 
   async function handleAssign(): Promise<void> {
@@ -68,23 +80,32 @@ export function ProjectTeamTab({
     }
   }
 
-  async function handleRemove(collaboratorId: number): Promise<void> {
-    setError(null)
+  async function handleConfirmRemove(): Promise<void> {
+    if (!collaboratorToRemove) return
+    setRemoveError(null)
     try {
-      await onRemove(collaboratorId)
+      await onRemove(collaboratorToRemove.id)
+      setCollaboratorToRemove(null)
     } catch (cause) {
-      setError(getErrorMessage(cause, 'Não foi possível remover da equipe.'))
+      setRemoveError(getErrorMessage(cause, 'Não foi possível remover da equipe.'))
     }
   }
 
-  function handleCreateCollaborator(
+  function handleSaveCollaborator(
     input: CreateCollaboratorInput | UpdateCollaboratorInput
   ): Promise<void> {
     if ('id' in input) {
-      return Promise.reject(new Error('Não é possível editar o cadastro neste formulário.'))
+      return onUpdateCollaborator(input)
     }
     return onCreateCollaborator(input)
   }
+
+  const removedCollaboratorTaskCount = collaboratorToRemove
+    ? tasks.filter((task) => task.collaborator_id === collaboratorToRemove.id).length
+    : 0
+  const removedCollaboratorActivityCount = collaboratorToRemove
+    ? activities.filter((activity) => activity.collaborator_id === collaboratorToRemove.id).length
+    : 0
 
   if (selectedCollaborator) {
     return (
@@ -100,6 +121,8 @@ export function ProjectTeamTab({
         }
         onImportActivities={onImportActivities}
         onSaveTask={(input) => ('id' in input ? onUpdateTask(input) : onCreateTask(input))}
+        onDeleteActivity={onDeleteActivity}
+        onDeleteTask={onDeleteTask}
         onBack={() => setSelectedCollaborator(null)}
       />
     )
@@ -201,14 +224,27 @@ export function ProjectTeamTab({
                         className="primary-button"
                         type="button"
                         onClick={() => setSelectedCollaborator(collaborator)}
+                        aria-label={`Abrir área de ${collaborator.name}`}
                       >
                         Abrir área
+                      </button>
+                      <button
+                        className="secondary-button"
+                        type="button"
+                        disabled={isSaving}
+                        onClick={() => setCollaboratorToEdit(collaborator)}
+                        aria-label={`Editar colaborador: ${collaborator.name}`}
+                      >
+                        Editar
                       </button>
                       <button
                         className="danger-button"
                         type="button"
                         disabled={isSaving}
-                        onClick={() => handleRemove(collaborator.id)}
+                        onClick={() => {
+                          setRemoveError(null)
+                          setCollaboratorToRemove(collaborator)
+                        }}
                       >
                         Remover
                       </button>
@@ -225,7 +261,41 @@ export function ProjectTeamTab({
         <CollaboratorFormDialog
           isSaving={isSaving}
           onClose={() => setIsCreateDialogOpen(false)}
-          onSave={handleCreateCollaborator}
+          onSave={handleSaveCollaborator}
+        />
+      )}
+
+      {collaboratorToEdit && (
+        <CollaboratorFormDialog
+          key={collaboratorToEdit.id}
+          collaborator={collaboratorToEdit}
+          isSaving={isSaving}
+          onClose={() => setCollaboratorToEdit(null)}
+          onSave={handleSaveCollaborator}
+        />
+      )}
+
+      {collaboratorToRemove && (
+        <ConfirmDialog
+          title="Remover da equipe"
+          message={
+            <>
+              Remover <strong>{collaboratorToRemove.name}</strong> da equipe deste projeto?{' '}
+              {removedCollaboratorActivityCount > 0 &&
+                `As ${removedCollaboratorActivityCount} atividade(s) registrada(s) continuarão no diário do projeto. `}
+              {removedCollaboratorTaskCount > 0 &&
+                `As ${removedCollaboratorTaskCount} tarefa(s) atribuída(s) deixarão de aparecer na área do colaborador.`}
+            </>
+          }
+          confirmLabel="Remover"
+          busyLabel="Removendo..."
+          isBusy={isSaving}
+          error={removeError}
+          onConfirm={handleConfirmRemove}
+          onClose={() => {
+            setCollaboratorToRemove(null)
+            setRemoveError(null)
+          }}
         />
       )}
     </section>

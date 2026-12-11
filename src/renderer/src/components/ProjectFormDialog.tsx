@@ -55,6 +55,7 @@ export function ProjectFormDialog({
     if (!dialog) return
 
     if (!dialog.open) dialog.showModal()
+    dialog.querySelector<HTMLElement>('input, select, textarea')?.focus()
 
     return () => {
       if (dialog.open) dialog.close()

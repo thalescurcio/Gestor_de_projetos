@@ -1,23 +1,27 @@
 import { useState } from 'react'
 import { formatDateBR, getErrorMessage, getTodayIsoDate } from '../../utils/formatters'
 import type {
+  DeleteMeetingReportInput,
   MeetingReport,
   MeetingReportInput,
   UpdateMeetingReportInput
 } from '../../../../shared/project-workspace'
+import { ConfirmDialog } from '../ConfirmDialog'
 
 interface MeetingReportsTabProps {
   reports: MeetingReport[]
   projectId: number
   isSaving: boolean
   onSave: (input: MeetingReportInput | UpdateMeetingReportInput) => Promise<void>
+  onDelete: (input: DeleteMeetingReportInput) => Promise<void>
 }
 
 export function MeetingReportsTab({
   reports,
   projectId,
   isSaving,
-  onSave
+  onSave,
+  onDelete
 }: MeetingReportsTabProps): React.JSX.Element {
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editingReport, setEditingReport] = useState<MeetingReport | null>(null)
@@ -25,6 +29,29 @@ export function MeetingReportsTab({
   const [title, setTitle] = useState('')
   const [report, setReport] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [reportToDelete, setReportToDelete] = useState<MeetingReport | null>(null)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [isDiscardConfirmOpen, setIsDiscardConfirmOpen] = useState(false)
+
+  const isFormDirty = editingReport
+    ? meetingDate !== editingReport.meeting_date ||
+      title !== editingReport.title ||
+      report !== editingReport.report
+    : title.trim() !== '' || report.trim() !== ''
+
+  function closeForm(): void {
+    setIsFormOpen(false)
+    setEditingReport(null)
+    setIsDiscardConfirmOpen(false)
+  }
+
+  function handleCancelForm(): void {
+    if (isFormDirty) {
+      setIsDiscardConfirmOpen(true)
+    } else {
+      closeForm()
+    }
+  }
 
   function openCreateForm(): void {
     setEditingReport(null)
@@ -48,6 +75,15 @@ export function MeetingReportsTab({
     event.preventDefault()
     setError(null)
 
+    if (!title.trim()) {
+      setError('Informe um título para a reunião.')
+      return
+    }
+    if (!report.trim()) {
+      setError('Informe o conteúdo do relatório.')
+      return
+    }
+
     try {
       const input = {
         project_id: projectId,
@@ -60,6 +96,21 @@ export function MeetingReportsTab({
       setEditingReport(null)
     } catch (cause) {
       setError(getErrorMessage(cause, 'Não foi possível salvar o relatório. Tente novamente.'))
+    }
+  }
+
+  async function handleConfirmDelete(): Promise<void> {
+    if (!reportToDelete) return
+    setDeleteError(null)
+    try {
+      await onDelete({ id: reportToDelete.id, project_id: projectId })
+      if (editingReport?.id === reportToDelete.id) {
+        setIsFormOpen(false)
+        setEditingReport(null)
+      }
+      setReportToDelete(null)
+    } catch (cause) {
+      setDeleteError(getErrorMessage(cause, 'Não foi possível excluir o relatório.'))
     }
   }
 
@@ -125,7 +176,7 @@ export function MeetingReportsTab({
               className="secondary-button"
               type="button"
               disabled={isSaving}
-              onClick={() => setIsFormOpen(false)}
+              onClick={handleCancelForm}
             >
               Cancelar
             </button>
@@ -149,18 +200,66 @@ export function MeetingReportsTab({
                   </time>
                   <h4>{item.title}</h4>
                 </div>
-                <button
-                  className="secondary-button"
-                  type="button"
-                  onClick={() => openEditForm(item)}
-                >
-                  Editar
-                </button>
+                <div className="table-actions">
+                  <button
+                    className="secondary-button"
+                    type="button"
+                    onClick={() => openEditForm(item)}
+                    disabled={isSaving}
+                    aria-label={`Editar relatório: ${item.title}`}
+                  >
+                    Editar
+                  </button>
+                  <button
+                    className="danger-button"
+                    type="button"
+                    aria-label={`Excluir relatório: ${item.title}`}
+                    onClick={() => {
+                      setDeleteError(null)
+                      setReportToDelete(item)
+                    }}
+                    disabled={isSaving}
+                  >
+                    Excluir
+                  </button>
+                </div>
               </div>
               <p>{item.report}</p>
             </article>
           ))}
         </div>
+      )}
+
+      {isDiscardConfirmOpen && (
+        <ConfirmDialog
+          title="Descartar alterações?"
+          message="As alterações não salvas do relatório serão perdidas."
+          confirmLabel="Descartar"
+          busyLabel="Descartando..."
+          isBusy={false}
+          error={null}
+          onConfirm={async () => closeForm()}
+          onClose={() => setIsDiscardConfirmOpen(false)}
+        />
+      )}
+
+      {reportToDelete && (
+        <ConfirmDialog
+          title="Excluir relatório de reunião"
+          message={
+            <>
+              Excluir o relatório <strong>{reportToDelete.title}</strong> de{' '}
+              {formatDateBR(reportToDelete.meeting_date)}? Esta ação é irreversível.
+            </>
+          }
+          isBusy={isSaving}
+          error={deleteError}
+          onConfirm={handleConfirmDelete}
+          onClose={() => {
+            setReportToDelete(null)
+            setDeleteError(null)
+          }}
+        />
       )}
     </section>
   )

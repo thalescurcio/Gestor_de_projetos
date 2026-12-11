@@ -76,6 +76,27 @@ export function registerCollaboratorTaskHandlers(database: Database.Database): v
     if (result.changes === 0) throw new Error('A tarefa não foi encontrada para este colaborador.')
     return getCollaboratorTask(database, input.project_id, value.id)
   })
+
+  ipcMain.handle('collaborator-tasks:delete', (_event, value: unknown): void => {
+    const input = asRecord(value)
+    if (!input) throw new Error('Os dados da tarefa do colaborador são inválidos.')
+    const id = requireId(input.id, 'tarefa')
+    const projectId = requireId(input.project_id, 'projeto')
+    deleteCollaboratorTask(database, id, projectId)
+  })
+}
+
+export function deleteCollaboratorTask(
+  database: Database.Database,
+  id: number,
+  projectId: number
+): void {
+  const result = database
+    .prepare<[number, number]>('DELETE FROM collaborator_tasks WHERE id = ? AND project_id = ?')
+    .run(id, projectId)
+  if (result.changes === 0) {
+    throw new Error('A tarefa não foi encontrada neste projeto.')
+  }
 }
 
 function isCollaboratorTaskInput(value: unknown): value is CollaboratorTaskInput {

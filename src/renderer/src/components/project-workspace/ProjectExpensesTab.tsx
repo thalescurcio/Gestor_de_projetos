@@ -31,6 +31,7 @@ import {
   validateExpenseDocumentFile,
   type ExtractedExpenseDocument
 } from '../../utils/expense-document'
+import { ConfirmDialog } from '../ConfirmDialog'
 
 interface ProjectExpensesTabProps {
   expenses: ProjectExpense[]
@@ -134,7 +135,15 @@ export function ProjectExpensesTab({
   const [isLoadingDocuments, setIsLoadingDocuments] = useState(false)
   const [isUploadingDocument, setIsUploadingDocument] = useState(false)
   const [documentsError, setDocumentsError] = useState<string | null>(null)
-  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [expenseToDelete, setExpenseToDelete] = useState<ProjectExpense | null>(null)
+  const [expenseDeleteError, setExpenseDeleteError] = useState<string | null>(null)
+  const [documentToDelete, setDocumentToDelete] = useState<ProjectDocument | null>(null)
+  const [documentDeleteError, setDocumentDeleteError] = useState<string | null>(null)
+  const [isDeletingDocument, setIsDeletingDocument] = useState(false)
+  const [discardAction, setDiscardAction] = useState<{
+    message: string
+    action: () => void
+  } | null>(null)
   const [stagedDocuments, setStagedDocuments] = useState<File[]>([])
   const [isReadingDocument, setIsReadingDocument] = useState(false)
   const [documentProgress, setDocumentProgress] = useState<string | null>(null)
@@ -148,6 +157,28 @@ export function ProjectExpensesTab({
     : null
   const usesMercadoLivre =
     selectedProductDraft !== null && isMercadoLivreProduct(selectedProductDraft)
+
+  const isExpenseFormDirty = editingExpense
+    ? expenseDate !== editingExpense.expense_date ||
+      expenseType !== editingExpense.expense_type ||
+      description !== editingExpense.description ||
+      justification !== editingExpense.justification ||
+      Number(amount) !== editingExpense.amount ||
+      (thirdPartyName.trim() || null) !== editingExpense.third_party_name ||
+      stagedDocuments.length > 0
+    : description.trim() !== '' ||
+      justification.trim() !== '' ||
+      amount.trim() !== '' ||
+      stagedDocuments.length > 0 ||
+      savedQuotation !== null
+
+  function requestDiscard(message: string, action: () => void): void {
+    if (!isExpenseFormDirty) {
+      action()
+      return
+    }
+    setDiscardAction({ message, action })
+  }
 
   function resetForm(): void {
     setIsFormOpen(false)
@@ -178,11 +209,28 @@ export function ProjectExpensesTab({
   }
 
   function openCreateForm(): void {
-    resetForm()
-    setIsFormOpen(true)
+    requestDiscard(
+      'As alterações não salvas do formulário atual serão descartadas, incluindo arquivos anexados ainda não salvos.',
+      () => {
+        resetForm()
+        setIsFormOpen(true)
+      }
+    )
   }
 
   function openEditForm(expense: ProjectExpense): void {
+    if (isFormOpen && isExpenseFormDirty && !editingExpense) {
+      setDiscardAction({
+        message:
+          'As alterações não salvas do formulário atual serão descartadas, incluindo arquivos anexados ainda não salvos.',
+        action: () => applyEditForm(expense)
+      })
+      return
+    }
+    applyEditForm(expense)
+  }
+
+  function applyEditForm(expense: ProjectExpense): void {
     resetForm()
     setEditingExpense(expense)
     setIsQuotationDraft(false)
@@ -244,32 +292,31 @@ export function ProjectExpensesTab({
     }
   }
 
-  async function handleDeleteExpenseDocument(document: ProjectDocument): Promise<void> {
-    if (!window.confirm(`Remover o arquivo "${document.original_name}"?`)) return
-    setDocumentsError(null)
+  async function handleConfirmDeleteExpenseDocument(): Promise<void> {
+    if (!documentToDelete) return
+    setDocumentDeleteError(null)
+    setIsDeletingDocument(true)
     try {
-      await onDeleteDocument({ id: document.id, project_id: projectId })
-      setExpenseDocuments((current) => current.filter((item) => item.id !== document.id))
+      await onDeleteDocument({ id: documentToDelete.id, project_id: projectId })
+      setExpenseDocuments((current) => current.filter((item) => item.id !== documentToDelete.id))
+      setDocumentToDelete(null)
     } catch (cause) {
-      setDocumentsError(getErrorMessage(cause, 'Não foi possível remover o comprovante.'))
+      setDocumentDeleteError(getErrorMessage(cause, 'Não foi possível remover o comprovante.'))
+    } finally {
+      setIsDeletingDocument(false)
     }
   }
 
-  async function handleDeleteExpense(expense: ProjectExpense): Promise<void> {
-    if (
-      !window.confirm(
-        `Excluir a despesa "${expense.description}" (${formatCurrencyBRL(expense.amount)})? Os comprovantes vinculados serão mantidos, apenas desvinculados desta despesa.`
-      )
-    ) {
-      return
-    }
-    setDeleteError(null)
+  async function handleConfirmDeleteExpense(): Promise<void> {
+    if (!expenseToDelete) return
+    setExpenseDeleteError(null)
     try {
-      await onDeleteExpense({ id: expense.id, project_id: projectId })
-      if (editingExpense?.id === expense.id) resetForm()
-      if (expandedExpenseId === expense.id) setExpandedExpenseId(null)
+      await onDeleteExpense({ id: expenseToDelete.id, project_id: projectId })
+      if (editingExpense?.id === expenseToDelete.id) resetForm()
+      if (expandedExpenseId === expenseToDelete.id) setExpandedExpenseId(null)
+      setExpenseToDelete(null)
     } catch (cause) {
-      setDeleteError(getErrorMessage(cause, 'Não foi possível excluir a despesa.'))
+      setExpenseDeleteError(getErrorMessage(cause, 'Não foi possível excluir a despesa.'))
     }
   }
 
@@ -476,6 +523,15 @@ export function ProjectExpensesTab({
       setError('Calcule o frete e salve a cotação antes de registrar a despesa.')
       return
     }
+    if (!description.trim()) {
+      setError('Informe a descrição da despesa.')
+      return
+    }
+    if (!justification.trim()) {
+      setError('Informe a justificativa da despesa.')
+      return
+    }
+
     const parsedAmount = Number(amount)
 
     if (!Number.isFinite(parsedAmount) || parsedAmount < 0) {
@@ -949,7 +1005,12 @@ export function ProjectExpensesTab({
             <button
               className="secondary-button"
               type="button"
-              onClick={resetForm}
+              onClick={() =>
+                requestDiscard(
+                  'As alterações não salvas serão descartadas, incluindo arquivos anexados ainda não salvos.',
+                  resetForm
+                )
+              }
               disabled={isSaving}
             >
               Cancelar
@@ -975,12 +1036,6 @@ export function ProjectExpensesTab({
             </button>
           </div>
         </form>
-      )}
-
-      {deleteError && (
-        <p className="notice error-notice" role="alert">
-          {deleteError}
-        </p>
       )}
 
       {expenses.length === 0 ? (
@@ -1023,6 +1078,9 @@ export function ProjectExpensesTab({
                         type="button"
                         onClick={() => void toggleExpenseDocuments(expense)}
                         aria-expanded={expandedExpenseId === expense.id}
+                        aria-label={`${
+                          expandedExpenseId === expense.id ? 'Ocultar' : 'Ver'
+                        } comprovantes de ${expense.description}`}
                       >
                         {expandedExpenseId === expense.id ? 'Ocultar' : 'Ver comprovantes'}
                       </button>
@@ -1033,7 +1091,8 @@ export function ProjectExpensesTab({
                           className="secondary-button"
                           type="button"
                           onClick={() => openEditForm(expense)}
-                          disabled={isQuotationDraft}
+                          disabled={isQuotationDraft || isSaving}
+                          aria-label={`Editar despesa: ${expense.description}`}
                         >
                           Editar
                         </button>
@@ -1041,7 +1100,10 @@ export function ProjectExpensesTab({
                           className="danger-button"
                           type="button"
                           aria-label={`Excluir despesa: ${expense.description}`}
-                          onClick={() => void handleDeleteExpense(expense)}
+                          onClick={() => {
+                            setExpenseDeleteError(null)
+                            setExpenseToDelete(expense)
+                          }}
                           disabled={isSaving}
                         >
                           Excluir
@@ -1050,7 +1112,7 @@ export function ProjectExpensesTab({
                     </td>
                   </tr>
                   {expandedExpenseId === expense.id && (
-                    <tr>
+                    <tr className="expense-docs-row">
                       <td colSpan={7}>
                         <div className="expense-documents">
                           <div className="expense-documents-header">
@@ -1094,13 +1156,17 @@ export function ProjectExpensesTab({
                                       className="secondary-button"
                                       type="button"
                                       onClick={() => void handleOpenExpenseDocument(document.id)}
+                                      aria-label={`Abrir comprovante: ${document.original_name}`}
                                     >
                                       Abrir
                                     </button>
                                     <button
                                       className="secondary-button"
                                       type="button"
-                                      onClick={() => void handleDeleteExpenseDocument(document)}
+                                      onClick={() => {
+                                        setDocumentDeleteError(null)
+                                        setDocumentToDelete(document)
+                                      }}
                                     >
                                       Remover
                                     </button>
@@ -1118,6 +1184,64 @@ export function ProjectExpensesTab({
             </tbody>
           </table>
         </div>
+      )}
+
+      {discardAction && (
+        <ConfirmDialog
+          title="Descartar alterações?"
+          message={discardAction.message}
+          confirmLabel="Descartar"
+          busyLabel="Descartando..."
+          isBusy={false}
+          error={null}
+          onConfirm={async () => {
+            const action = discardAction.action
+            setDiscardAction(null)
+            action()
+          }}
+          onClose={() => setDiscardAction(null)}
+        />
+      )}
+
+      {expenseToDelete && (
+        <ConfirmDialog
+          title="Excluir despesa"
+          message={
+            <>
+              Excluir a despesa <strong>{expenseToDelete.description}</strong> (
+              {formatCurrencyBRL(expenseToDelete.amount)})? Os comprovantes vinculados serão
+              mantidos, apenas desvinculados desta despesa. Esta ação é irreversível.
+            </>
+          }
+          isBusy={isSaving}
+          error={expenseDeleteError}
+          onConfirm={handleConfirmDeleteExpense}
+          onClose={() => {
+            setExpenseToDelete(null)
+            setExpenseDeleteError(null)
+          }}
+        />
+      )}
+
+      {documentToDelete && (
+        <ConfirmDialog
+          title="Remover comprovante"
+          message={
+            <>
+              Remover o arquivo <strong>{documentToDelete.original_name}</strong>? O arquivo será
+              removido permanentemente. Esta ação é irreversível.
+            </>
+          }
+          confirmLabel="Remover"
+          busyLabel="Removendo..."
+          isBusy={isDeletingDocument}
+          error={documentDeleteError}
+          onConfirm={handleConfirmDeleteExpenseDocument}
+          onClose={() => {
+            setDocumentToDelete(null)
+            setDocumentDeleteError(null)
+          }}
+        />
       )}
     </section>
   )

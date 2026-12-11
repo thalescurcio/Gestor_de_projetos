@@ -14,7 +14,7 @@
   /* Text */
   --text-primary: #0f1f2e;
   --text-secondary: #4a6075;
-  --text-muted: #7e96ad;
+  --text-muted: #526a80;
 
   /* Border */
   --border: #e2e8f0;
@@ -27,15 +27,15 @@
   --accent-soft-border: #bfdbfe;
 
   /* Danger */
-  --danger: #dc2626;
+  --danger: #b91c1c;
   --danger-soft: #fef2f2;
 
   /* Success */
-  --success: #16a34a;
+  --success: #15803d;
   --success-soft: #f0fdf4;
 
   /* Warning */
-  --warning: #d97706;
+  --warning: #b45309;
   --warning-soft: #fffbeb;
 
   /* Shadows */
@@ -173,7 +173,11 @@ body {
 .projects-page {
   width: min(1140px, 100%);
   margin: 0 auto;
-  padding: 52px 48px;
+  padding: 40px 28px;
+}
+
+.projects-page-workspace {
+  padding: 20px 16px;
 }
 
 .global-search {
@@ -199,9 +203,9 @@ body {
 }
 
 .global-search-field:focus-within {
-  border-color: var(--accent-soft-border);
+  border-color: var(--accent);
   box-shadow:
-    0 0 0 3px rgb(37 99 235 / 0.1),
+    0 0 0 3px rgb(37 99 235 / 0.28),
     var(--shadow-sm);
 }
 
@@ -375,14 +379,14 @@ body {
 
 .table-actions {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 
 .table-actions > button {
-  width: 104px;
   padding: 0 10px;
+  white-space: nowrap;
 }
 
 /* ─── Panel ──────────────────────────────────────────────────────────── */
@@ -469,6 +473,7 @@ td {
   padding: 13px 18px;
   border-bottom: 1px solid var(--border);
   vertical-align: middle;
+  overflow-wrap: break-word;
 }
 
 thead th {
@@ -526,7 +531,7 @@ tbody td {
 }
 
 .status-value.is-inactive {
-  color: #64748b;
+  color: #475569;
   background: #f1f5f9;
   border-color: #e2e8f0;
 }
@@ -566,7 +571,7 @@ tbody td {
 .workspace {
   display: grid;
   gap: 20px;
-  padding: 36px 40px;
+  padding: 24px 20px;
   width: min(1140px, 100%);
   margin: 0 auto;
 }
@@ -599,7 +604,7 @@ tbody td {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-height: 32px;
+  min-height: 40px;
   padding: 0;
   border: 0;
   color: var(--text-secondary);
@@ -637,7 +642,7 @@ tbody td {
 }
 
 .workspace-tabs button {
-  min-height: 36px;
+  min-height: 40px;
   padding: 0 16px;
   border: 0;
   border-radius: var(--radius-md);
@@ -790,6 +795,19 @@ tbody td {
 .activity-import-table th,
 .activity-import-table td {
   padding: 10px 12px;
+}
+
+.activity-import-table-wrapper thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface-muted);
+}
+
+.activity-import-table input[aria-invalid='true'],
+.activity-import-table textarea[aria-invalid='true'] {
+  border-color: var(--danger);
+  background: var(--danger-soft);
 }
 
 .activity-import-table input,
@@ -993,7 +1011,7 @@ tbody td {
 
 /* ─── Tables (workspace) ─────────────────────────────────────────────── */
 .workspace-table {
-  min-width: 720px;
+  min-width: 640px;
 }
 
 .workspace-table tbody th[scope='row'] {
@@ -1039,6 +1057,7 @@ tbody td {
   font-size: 15px;
   font-weight: 600;
   color: var(--text-primary);
+  overflow-wrap: anywhere;
 }
 
 .meeting-report > p {
@@ -1047,6 +1066,7 @@ tbody td {
   font-size: 13px;
   line-height: 1.65;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /* ─── Daily Log ──────────────────────────────────────────────────────── */
@@ -1084,9 +1104,10 @@ tbody td {
 }
 
 .activity-description {
-  min-width: 260px;
+  min-width: 200px;
   max-width: 480px;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /* ─── Documents ──────────────────────────────────────────────────────── */
@@ -1150,6 +1171,8 @@ tbody td {
   display: grid;
   gap: 12px;
   padding: 16px 22px;
+  background: var(--surface-muted);
+  border-top: 1px solid var(--border);
 }
 
 .expense-documents-header {
@@ -1157,10 +1180,17 @@ tbody td {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
+  margin-bottom: 12px;
 }
 
 .expense-documents-header .primary-button {
   white-space: nowrap;
+}
+
+.expense-documents-header .notice {
+  padding: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
 }
 
 .document-actions {
@@ -1171,7 +1201,7 @@ tbody td {
 
 /* ─── Expenses ───────────────────────────────────────────────────────── */
 .expenses-table {
-  min-width: 900px;
+  min-width: 700px;
 }
 
 .expense-document-field {
@@ -1455,7 +1485,7 @@ tbody td {
 }
 
 .quotations-table {
-  min-width: 940px;
+  min-width: 720px;
 }
 
 .quotation-history-error {
@@ -1504,6 +1534,7 @@ tbody td {
 .delete-project-warning ul {
   margin: 0;
   padding-left: 20px;
+  list-style: disc;
 }
 
 .delete-project-warning strong {
@@ -1538,7 +1569,7 @@ tbody td {
 }
 
 .dialog-close-button {
-  min-height: 32px;
+  min-height: 40px;
   flex: 0 0 auto;
   padding: 0 10px;
   border: 1px solid var(--border);
@@ -1599,8 +1630,9 @@ tbody td {
 .form-field textarea:focus,
 .form-field select:focus {
   border-color: var(--accent);
-  outline: none;
-  box-shadow: 0 0 0 3px rgb(37 99 235 / 0.12);
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  box-shadow: 0 0 0 3px rgb(37 99 235 / 0.18);
 }
 
 .form-field input:hover:not(:focus):not(:disabled),
@@ -1620,8 +1652,10 @@ tbody td {
 .project-form .form-field input:focus,
 .project-form .form-field textarea:focus,
 .project-form .form-field select:focus {
-  border-color: var(--success);
-  box-shadow: 0 0 0 3px rgb(22 163 74 / 0.12);
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  box-shadow: 0 0 0 3px rgb(37 99 235 / 0.18);
 }
 
 .project-save-button {
@@ -1630,7 +1664,7 @@ tbody td {
 }
 
 .project-save-button:hover:not(:disabled) {
-  background: #15803d;
+  background: #166534;
 }
 
 .form-field textarea {
@@ -1880,26 +1914,6 @@ tbody td {
 }
 
 /* ─── Expense Documents ──────────────────────────────────────────────── */
-.expense-documents {
-  padding: 16px 20px;
-  background: var(--surface-muted);
-  border-top: 1px solid var(--border);
-}
-
-.expense-documents-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 12px;
-}
-
-.expense-documents-header .notice {
-  padding: 0;
-  color: var(--text-secondary);
-  font-size: 12px;
-}
-
 .expense-docs-row td {
   padding: 0 !important;
   border-bottom: 1px solid var(--border);
@@ -1909,6 +1923,10 @@ tbody td {
 @media (max-width: 1050px) {
   .project-dashboard-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .projects-updated-column {
+    display: none;
   }
 }
 
@@ -1932,7 +1950,7 @@ tbody td {
   }
 
   table {
-    min-width: 720px;
+    min-width: 600px;
   }
 
   .workspace-form-grid-three {
@@ -2142,7 +2160,7 @@ tbody td {
 }
 
 .agenda-month-controls .secondary-button {
-  min-height: 32px;
+  min-height: 40px;
   padding: 0 12px;
 }
 
@@ -2208,7 +2226,6 @@ tbody td {
 .agenda-day.is-outside-month {
   color: var(--text-muted);
   background: var(--surface-muted);
-  opacity: 0.55;
 }
 
 .agenda-day.is-selected {
@@ -2236,7 +2253,9 @@ tbody td {
 .agenda-day-dots {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 3px;
+  min-width: 0;
   min-height: 8px;
 }
 
@@ -2261,7 +2280,7 @@ tbody td {
 
 .agenda-day-overflow {
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
 }
 
@@ -2331,6 +2350,7 @@ tbody td {
   color: var(--text-primary);
   font-size: 14px;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .agenda-event-content p {
@@ -2420,7 +2440,7 @@ tbody td {
 
 .bureaucracy-filter select,
 .bureaucracy-item-actions select {
-  min-height: 34px;
+  min-height: 40px;
   padding: 6px 10px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -2445,5 +2465,16 @@ tbody td {
 
   .bureaucracy-item-actions {
     justify-content: flex-end;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
   }
 }

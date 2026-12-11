@@ -34,6 +34,11 @@ export interface UpdateMeetingReportInput extends MeetingReportInput {
   id: number
 }
 
+export interface DeleteMeetingReportInput {
+  id: number
+  project_id: number
+}
+
 export interface DailyActivity {
   id: number
   project_id: number
@@ -58,6 +63,11 @@ export interface DailyActivityInput {
 
 export interface UpdateDailyActivityInput extends DailyActivityInput {
   id: number
+}
+
+export interface DeleteDailyActivityInput {
+  id: number
+  project_id: number
 }
 
 export interface DailyActivityImportRow {
@@ -195,6 +205,11 @@ export interface UpdateCollaboratorTaskInput extends CollaboratorTaskInput {
   id: number
 }
 
+export interface DeleteCollaboratorTaskInput {
+  id: number
+  project_id: number
+}
+
 // ─── Project References ────────────────────────────────────────────────────
 
 export type ProjectReferenceKind = 'document' | 'link'
@@ -277,17 +292,19 @@ export interface ProjectWorkspaceApi {
     list: (projectId: number) => Promise<MeetingReport[]>
     create: (input: MeetingReportInput) => Promise<MeetingReport>
     update: (input: UpdateMeetingReportInput) => Promise<MeetingReport>
+    delete: (input: DeleteMeetingReportInput) => Promise<void>
   }
   activities: {
     list: (projectId: number) => Promise<DailyActivity[]>
     create: (input: DailyActivityInput) => Promise<DailyActivity>
     update: (input: UpdateDailyActivityInput) => Promise<DailyActivity>
+    delete: (input: DeleteDailyActivityInput) => Promise<void>
     import: (input: DailyActivityImportInput) => Promise<DailyActivityImportResult>
   }
   documents: {
     list: (projectId: number) => Promise<ProjectDocument[]>
     listByExpense: (projectId: number, expenseId: number) => Promise<ProjectDocument[]>
-    upload: (input: UploadProjectDocumentInput) => Promise<ProjectDocument | null>
+    upload: (input: UploadProjectDocumentInput) => Promise<ProjectDocument[]>
     attach: (input: AttachProjectDocumentInput) => Promise<ProjectDocument>
     delete: (input: DeleteProjectDocumentInput) => Promise<void>
     open: (documentId: number) => Promise<void>
@@ -307,6 +324,7 @@ export interface ProjectWorkspaceApi {
     list: (projectId: number) => Promise<CollaboratorTask[]>
     create: (input: CollaboratorTaskInput) => Promise<CollaboratorTask>
     update: (input: UpdateCollaboratorTaskInput) => Promise<CollaboratorTask>
+    delete: (input: DeleteCollaboratorTaskInput) => Promise<void>
   }
   references: {
     list: (projectId: number) => Promise<ProjectReference[]>

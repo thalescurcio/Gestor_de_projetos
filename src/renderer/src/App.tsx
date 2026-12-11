@@ -2,16 +2,26 @@ import { useState } from 'react'
 import { ProjectWorkspace, type ProjectWorkspaceTab } from './components/ProjectWorkspace'
 import { ProjectFormDialog } from './components/ProjectFormDialog'
 import { DeleteProjectDialog } from './components/DeleteProjectDialog'
+import { ConfirmDialog } from './components/ConfirmDialog'
 import { GlobalSearch } from './components/GlobalSearch'
 import { useProjects } from './hooks/useProjects'
 import { formatProjectStatus, formatTimestampBR } from './utils/formatters'
 import type { Project } from '../../shared/project'
 
 function App(): React.JSX.Element {
-  const { projects, isLoading, isSaving, error, createProject, updateProject, deleteProject } =
-    useProjects()
+  const {
+    projects,
+    isLoading,
+    isSaving,
+    error,
+    reloadProjects,
+    createProject,
+    updateProject,
+    deleteProject
+  } = useProjects()
   const [isBackingUp, setIsBackingUp] = useState(false)
   const [isRestoringBackup, setIsRestoringBackup] = useState(false)
+  const [isRestoreConfirmOpen, setIsRestoreConfirmOpen] = useState(false)
   const [deletingProjectId, setDeletingProjectId] = useState<number | null>(null)
   const [projectToDelete, setProjectToDelete] = useState<Project | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
@@ -55,10 +65,7 @@ function App(): React.JSX.Element {
   }
 
   async function handleRestoreBackup(): Promise<void> {
-    const confirmed = window.confirm(
-      'Restaurar um backup substituirá todos os dados atuais pelos do arquivo selecionado e o aplicativo será reiniciado. Uma cópia de segurança dos dados atuais será mantida. Continuar?'
-    )
-    if (!confirmed) return
+    setIsRestoreConfirmOpen(false)
 
     setBackupMessage(null)
     setIsRestoringBackup(true)
@@ -101,7 +108,7 @@ function App(): React.JSX.Element {
   }
 
   return (
-    <main className="projects-page">
+    <main className={selectedProject ? 'projects-page projects-page-workspace' : 'projects-page'}>
       <GlobalSearch onNavigate={openProjectWorkspace} />
       {selectedProject ? (
         <ProjectWorkspace
@@ -132,7 +139,7 @@ function App(): React.JSX.Element {
                 className="secondary-button"
                 type="button"
                 disabled={isBackingUp || isRestoringBackup}
-                onClick={() => void handleRestoreBackup()}
+                onClick={() => setIsRestoreConfirmOpen(true)}
               >
                 {isRestoringBackup ? 'Restaurando...' : 'Restaurar backup'}
               </button>
@@ -177,9 +184,21 @@ function App(): React.JSX.Element {
                 Carregando projetos...
               </p>
             ) : error ? (
-              <p className="notice error-notice" role="alert">
-                Não foi possível carregar os projetos: {error}
-              </p>
+              <>
+                <p className="notice error-notice" role="alert">
+                  Não foi possível carregar os projetos: {error}
+                </p>
+                <div className="workspace-form-actions">
+                  <button
+                    className="secondary-button"
+                    type="button"
+                    onClick={reloadProjects}
+                    disabled={isLoading}
+                  >
+                    Tentar novamente
+                  </button>
+                </div>
+              </>
             ) : projects.length === 0 ? (
               <p className="notice empty-notice">Nenhum projeto cadastrado</p>
             ) : (
@@ -191,7 +210,9 @@ function App(): React.JSX.Element {
                       <th scope="col">Descrição</th>
                       <th scope="col">Status</th>
                       <th scope="col">Criado em</th>
-                      <th scope="col">Atualizado em</th>
+                      <th scope="col" className="projects-updated-column">
+                        Atualizado em
+                      </th>
                       <th scope="col">Ações</th>
                     </tr>
                   </thead>
@@ -206,12 +227,15 @@ function App(): React.JSX.Element {
                           </span>
                         </td>
                         <td>{formatTimestampBR(project.created_at)}</td>
-                        <td>{formatTimestampBR(project.updated_at)}</td>
+                        <td className="projects-updated-column">
+                          {formatTimestampBR(project.updated_at)}
+                        </td>
                         <td>
                           <div className="table-actions">
                             <button
                               className="primary-button"
                               type="button"
+                              aria-label={`Abrir projeto: ${project.name}`}
                               onClick={() => openProjectWorkspace(project, 'dashboard')}
                             >
                               Abrir
@@ -219,6 +243,7 @@ function App(): React.JSX.Element {
                             <button
                               className="secondary-button"
                               type="button"
+                              aria-label={`Editar projeto: ${project.name}`}
                               onClick={() => {
                                 setProjectToEdit(project)
                                 setIsFormOpen(true)
@@ -263,6 +288,19 @@ function App(): React.JSX.Element {
                 error={deleteError}
                 onConfirm={handleConfirmDeleteProject}
                 onClose={() => setProjectToDelete(null)}
+              />
+            )}
+
+            {isRestoreConfirmOpen && (
+              <ConfirmDialog
+                title="Restaurar backup"
+                message="Restaurar um backup substituirá todos os dados atuais pelos do arquivo selecionado e o aplicativo será reiniciado. Uma cópia de segurança dos dados atuais será mantida."
+                confirmLabel="Continuar"
+                busyLabel="Restaurando..."
+                isBusy={isRestoringBackup}
+                error={null}
+                onConfirm={handleRestoreBackup}
+                onClose={() => setIsRestoreConfirmOpen(false)}
               />
             )}
           </section>

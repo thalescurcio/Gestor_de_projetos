@@ -11,10 +11,13 @@ import type {
   ProjectCollaborator,
   DailyActivity,
   DailyActivityInput,
+  DeleteDailyActivityInput,
+  DeleteProjectDocumentInput,
   ProjectDocument,
   UpdateDailyActivityInput,
   UploadProjectDocumentInput
 } from '../../../../shared/project-workspace'
+import { ConfirmDialog } from '../ConfirmDialog'
 import {
   filterDailyActivities,
   sortDailyActivitiesByDate,
@@ -32,8 +35,10 @@ interface DailyLogTabProps {
   isSaving: boolean
   isUploading: boolean
   onSave: (input: DailyActivityInput | UpdateDailyActivityInput) => Promise<void>
+  onDeleteActivity: (input: DeleteDailyActivityInput) => Promise<void>
   onUploadDocument: (input: UploadProjectDocumentInput) => Promise<void>
   onOpenDocument: (documentId: number) => Promise<void>
+  onDeleteDocument: (input: DeleteProjectDocumentInput) => Promise<void>
 }
 
 export function DailyLogTab({
@@ -44,8 +49,10 @@ export function DailyLogTab({
   isSaving,
   isUploading,
   onSave,
+  onDeleteActivity,
   onUploadDocument,
-  onOpenDocument
+  onOpenDocument,
+  onDeleteDocument
 }: DailyLogTabProps): React.JSX.Element {
   const [editingActivity, setEditingActivity] = useState<DailyActivity | null>(null)
   const [activityDate, setActivityDate] = useState(getTodayIsoDate)
@@ -62,6 +69,11 @@ export function DailyLogTab({
   const [documentActivityId, setDocumentActivityId] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [documentError, setDocumentError] = useState<string | null>(null)
+  const [isDiscardConfirmOpen, setIsDiscardConfirmOpen] = useState(false)
+  const [activityToDelete, setActivityToDelete] = useState<DailyActivity | null>(null)
+  const [activityDeleteError, setActivityDeleteError] = useState<string | null>(null)
+  const [documentToDelete, setDocumentToDelete] = useState<ProjectDocument | null>(null)
+  const [documentDeleteError, setDocumentDeleteError] = useState<string | null>(null)
 
   const filteredActivities = useMemo(
     () =>
@@ -94,6 +106,26 @@ export function DailyLogTab({
     [activities]
   )
 
+  const documentActivityOptions = useMemo(() => {
+    if (documentCollaboratorId === '') return activitiesByDateDescending
+    const collaboratorId = Number(documentCollaboratorId)
+    return activitiesByDateDescending.filter(
+      (activity) => activity.collaborator_id === collaboratorId
+    )
+  }, [activitiesByDateDescending, documentCollaboratorId])
+
+  function handleDocumentCollaboratorChange(value: string): void {
+    setDocumentCollaboratorId(value)
+    if (value !== '' && documentActivityId !== '') {
+      const selectedActivity = activitiesByDateDescending.find(
+        (activity) => activity.id === Number(documentActivityId)
+      )
+      if (selectedActivity && selectedActivity.collaborator_id !== Number(value)) {
+        setDocumentActivityId('')
+      }
+    }
+  }
+
   const hasActiveFilters =
     filterCollaboratorId !== '' ||
     filterPeriodPreset !== 'all' ||
@@ -107,6 +139,21 @@ export function DailyLogTab({
     setFilterEndDate('')
     setFilterSearch('')
     setFilterSortDirection('desc')
+  }
+
+  const isEditingDirty =
+    editingActivity !== null &&
+    (activityDate !== editingActivity.activity_date ||
+      activityDescription !== editingActivity.description ||
+      Number(activityHoursWorked) !== editingActivity.hours_worked ||
+      activityCollaboratorId !== editingActivity.collaborator_id)
+
+  function handleCancelEdit(): void {
+    if (isEditingDirty) {
+      setIsDiscardConfirmOpen(true)
+    } else {
+      resetForm()
+    }
   }
 
   function resetForm(): void {
@@ -130,6 +177,11 @@ export function DailyLogTab({
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault()
     setError(null)
+
+    if (!activityDescription.trim()) {
+      setError('Descreva o que foi feito nesta data.')
+      return
+    }
 
     try {
       const input = {
@@ -171,6 +223,29 @@ export function DailyLogTab({
       await onOpenDocument(documentId)
     } catch (cause) {
       setDocumentError(getErrorMessage(cause, 'Não foi possível abrir o documento selecionado.'))
+    }
+  }
+
+  async function handleConfirmDeleteActivity(): Promise<void> {
+    if (!activityToDelete) return
+    setActivityDeleteError(null)
+    try {
+      await onDeleteActivity({ id: activityToDelete.id, project_id: projectId })
+      if (editingActivity?.id === activityToDelete.id) resetForm()
+      setActivityToDelete(null)
+    } catch (cause) {
+      setActivityDeleteError(getErrorMessage(cause, 'Não foi possível excluir o registro diário.'))
+    }
+  }
+
+  async function handleConfirmDeleteDocument(): Promise<void> {
+    if (!documentToDelete) return
+    setDocumentDeleteError(null)
+    try {
+      await onDeleteDocument({ id: documentToDelete.id, project_id: projectId })
+      setDocumentToDelete(null)
+    } catch (cause) {
+      setDocumentDeleteError(getErrorMessage(cause, 'Não foi possível excluir o documento.'))
     }
   }
 
@@ -264,7 +339,7 @@ export function DailyLogTab({
                 className="secondary-button"
                 type="button"
                 disabled={isSaving}
-                onClick={resetForm}
+                onClick={handleCancelEdit}
               >
                 Cancelar edição
               </button>
@@ -327,7 +402,7 @@ export function DailyLogTab({
           </p>
         ) : (
           <div className="table-wrapper">
-            <table className="workspace-table daily-activities-table">
+            <table className="workspace-table">
               <thead>
                 <tr>
                   <th scope="col">Data</th>
@@ -352,13 +427,29 @@ export function DailyLogTab({
                     </td>
                     <td className="activity-description">{activity.description}</td>
                     <td>
-                      <button
-                        className="secondary-button"
-                        type="button"
-                        onClick={() => openEditForm(activity)}
-                      >
-                        Editar
-                      </button>
+                      <div className="table-actions">
+                        <button
+                          className="secondary-button"
+                          type="button"
+                          onClick={() => openEditForm(activity)}
+                          disabled={isSaving}
+                          aria-label={`Editar atividade de ${formatDateBR(activity.activity_date)}`}
+                        >
+                          Editar
+                        </button>
+                        <button
+                          className="danger-button"
+                          type="button"
+                          aria-label={`Excluir atividade de ${formatDateBR(activity.activity_date)}`}
+                          onClick={() => {
+                            setActivityDeleteError(null)
+                            setActivityToDelete(activity)
+                          }}
+                          disabled={isSaving}
+                        >
+                          Excluir
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -379,7 +470,7 @@ export function DailyLogTab({
             <select
               id="document-collaborator"
               value={documentCollaboratorId}
-              onChange={(event) => setDocumentCollaboratorId(event.target.value)}
+              onChange={(event) => handleDocumentCollaboratorChange(event.target.value)}
               disabled={isUploading}
             >
               <option value="">Sem colaborador específico</option>
@@ -399,9 +490,10 @@ export function DailyLogTab({
               disabled={isUploading}
             >
               <option value="">Sem atividade específica</option>
-              {activitiesByDateDescending.map((activity) => (
+              {documentActivityOptions.map((activity) => (
                 <option key={activity.id} value={activity.id}>
-                  {formatDateBR(activity.activity_date)} — {activity.description.slice(0, 60)}
+                  {formatDateBR(activity.activity_date)} — {activity.collaborator_name ?? 'Projeto'}{' '}
+                  — {activity.description.slice(0, 60)}
                 </option>
               ))}
             </select>
@@ -432,21 +524,98 @@ export function DailyLogTab({
                     {document.collaborator_name
                       ? `De ${document.collaborator_name}`
                       : 'Documento do projeto'}{' '}
+                    ·{' '}
+                    {document.expense_id !== null
+                      ? 'Comprovante de despesa'
+                      : document.daily_activity_id !== null
+                        ? 'Documento de atividade'
+                        : 'Sem vínculo específico'}{' '}
                     · {formatFileSize(document.file_size)}
                   </span>
                 </div>
-                <button
-                  className="secondary-button"
-                  type="button"
-                  onClick={() => handleOpenDocument(document.id)}
-                >
-                  Abrir
-                </button>
+                <div className="table-actions">
+                  <button
+                    className="secondary-button"
+                    type="button"
+                    onClick={() => handleOpenDocument(document.id)}
+                    aria-label={`Abrir documento: ${document.original_name}`}
+                  >
+                    Abrir
+                  </button>
+                  <button
+                    className="danger-button"
+                    type="button"
+                    aria-label={`Excluir documento: ${document.original_name}`}
+                    onClick={() => {
+                      setDocumentDeleteError(null)
+                      setDocumentToDelete(document)
+                    }}
+                    disabled={isUploading}
+                  >
+                    Excluir
+                  </button>
+                </div>
               </li>
             ))}
           </ul>
         )}
       </section>
+
+      {isDiscardConfirmOpen && (
+        <ConfirmDialog
+          title="Descartar alterações?"
+          message="As alterações não salvas da atividade serão perdidas."
+          confirmLabel="Descartar"
+          busyLabel="Descartando..."
+          isBusy={false}
+          error={null}
+          onConfirm={async () => {
+            setIsDiscardConfirmOpen(false)
+            resetForm()
+          }}
+          onClose={() => setIsDiscardConfirmOpen(false)}
+        />
+      )}
+
+      {activityToDelete && (
+        <ConfirmDialog
+          title="Excluir atividade"
+          message={
+            <>
+              Excluir a atividade de <strong>{formatDateBR(activityToDelete.activity_date)}</strong>{' '}
+              ({activityToDelete.description})? As horas e o pagamento dela sairão dos totais.
+              Documentos vinculados a ela serão mantidos no projeto, apenas desvinculados. Esta ação
+              é irreversível.
+            </>
+          }
+          isBusy={isSaving}
+          error={activityDeleteError}
+          onConfirm={handleConfirmDeleteActivity}
+          onClose={() => {
+            setActivityToDelete(null)
+            setActivityDeleteError(null)
+          }}
+        />
+      )}
+
+      {documentToDelete && (
+        <ConfirmDialog
+          title="Excluir documento"
+          message={
+            <>
+              Excluir o arquivo <strong>{documentToDelete.original_name}</strong>? O arquivo será
+              removido permanentemente. Esta ação é irreversível.
+            </>
+          }
+          isBusy={isSaving}
+          error={documentDeleteError}
+          onConfirm={handleConfirmDeleteDocument}
+          onClose={() => {
+            setDocumentToDelete(null)
+            setDocumentDeleteError(null)
+          }}
+        />
+      )}
     </div>
   )
 }

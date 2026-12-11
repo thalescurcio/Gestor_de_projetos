@@ -238,8 +238,15 @@ export function GlobalSearch({ onNavigate }: GlobalSearchProps): React.JSX.Eleme
                       onMouseEnter={() => setActiveOptionIndex(option.optionIndex)}
                       onClick={() => handleSelect(option)}
                     >
-                      <span className="global-search-option-title">{option.title}</span>
-                      <span className="global-search-option-subtitle">{option.subtitle}</span>
+                      <span className="global-search-option-title" title={option.title}>
+                        {option.title}
+                      </span>
+                      <span
+                        className="global-search-option-subtitle"
+                        title={option.subtitle ?? undefined}
+                      >
+                        {option.subtitle}
+                      </span>
                     </button>
                   ))}
                 </section>
