@@ -2,6 +2,7 @@ import axios from 'axios'
 import type { ShippingOption, ShippingRequest } from '../../shared/quotation'
 import { normalizeCep } from '../utils/shipping-validation'
 import { asRecord, getNonEmptyString } from '../utils/validation'
+import { stripAxiosCredentials, withTransientRetry } from './http-retry'
 
 export async function calculateShippingRates(input: ShippingRequest): Promise<ShippingOption[]> {
   const token = process.env.MELHOR_ENVIO_TOKEN?.trim()
@@ -22,32 +23,34 @@ export async function calculateShippingRates(input: ShippingRequest): Promise<Sh
   }
 
   try {
-    const response = await axios.post<unknown>(
-      `${baseUrl}/me/shipment/calculate`,
-      {
-        from: { postal_code: normalizeCep(input.origin_cep) },
-        to: { postal_code: normalizeCep(input.delivery_cep) },
-        products: [
-          {
-            id: 'quotation',
-            width: input.package_width_cm,
-            height: input.package_height_cm,
-            length: input.package_length_cm,
-            weight: input.package_weight_kg,
-            insurance_value: input.product_price,
-            quantity: 1
-          }
-        ]
-      },
-      {
-        headers: {
-          Accept: 'application/json',
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-          'User-Agent': 'GestorDeProjetos/1.0'
+    const response = await withTransientRetry(() =>
+      axios.post<unknown>(
+        `${baseUrl}/me/shipment/calculate`,
+        {
+          from: { postal_code: normalizeCep(input.origin_cep) },
+          to: { postal_code: normalizeCep(input.delivery_cep) },
+          products: [
+            {
+              id: 'quotation',
+              width: input.package_width_cm,
+              height: input.package_height_cm,
+              length: input.package_length_cm,
+              weight: input.package_weight_kg,
+              insurance_value: input.product_price,
+              quantity: 1
+            }
+          ]
         },
-        timeout: 20000
-      }
+        {
+          headers: {
+            Accept: 'application/json',
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+            'User-Agent': 'GestorDeProjetos/1.0'
+          },
+          timeout: 20000
+        }
+      )
     )
 
     if (!Array.isArray(response.data)) {
@@ -60,6 +63,7 @@ export async function calculateShippingRates(input: ShippingRequest): Promise<Sh
       .sort((left, right) => left.price - right.price)
   } catch (error) {
     if (error instanceof Error && !axios.isAxiosError(error)) throw error
+    stripAxiosCredentials(error)
     const status = axios.isAxiosError(error) ? error.response?.status : undefined
     throw new Error(
       status === 401

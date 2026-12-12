@@ -6,7 +6,13 @@ import type {
   UpdateProjectExpenseInput
 } from '../../../shared/project-workspace'
 import { assertProjectExists } from '../../db/assertions'
-import { asRecord, isDateString, isPositiveId, requireId } from '../../utils/validation'
+import {
+  asRecord,
+  isDateString,
+  isPositiveId,
+  requireId,
+  roundCurrency
+} from '../../utils/validation'
 
 export function registerProjectExpenseHandlers(database: Database.Database): void {
   ipcMain.handle('project-expenses:list', (_event, projectId: unknown): ProjectExpense[] => {
@@ -18,7 +24,8 @@ export function registerProjectExpenseHandlers(database: Database.Database): voi
                 justification, amount, third_party_name, created_at, updated_at
          FROM project_expenses
          WHERE project_id = ?
-         ORDER BY expense_date DESC, id DESC`
+         ORDER BY expense_date DESC, id DESC
+         LIMIT 2000`
       )
       .all(validatedProjectId)
   })
@@ -125,10 +132,23 @@ function validateProjectExpenseInput(input: ProjectExpenseInput): ProjectExpense
     ...input,
     description: input.description.trim(),
     justification: input.justification.trim(),
-    third_party_name: input.third_party_name?.trim() || null
+    third_party_name: input.third_party_name?.trim() || null,
+    amount: roundCurrency(input.amount)
   }
   if (!validatedInput.description) throw new Error('Informe a descrição da despesa.')
   if (!validatedInput.justification) throw new Error('Informe a justificativa da despesa.')
+  if (validatedInput.description.length > 2000) {
+    throw new Error('A descrição da despesa excede o limite de 2000 caracteres.')
+  }
+  if (validatedInput.justification.length > 2000) {
+    throw new Error('A justificativa da despesa excede o limite de 2000 caracteres.')
+  }
+  if (validatedInput.third_party_name !== null && validatedInput.third_party_name.length > 200) {
+    throw new Error('O nome do terceiro excede o limite de 200 caracteres.')
+  }
+  if (validatedInput.amount > 999999999) {
+    throw new Error('O valor da despesa excede o limite permitido.')
+  }
   if (validatedInput.expense_type === 'third_party' && !validatedInput.third_party_name) {
     throw new Error('Informe o nome do trabalhador ou fornecedor terceiro.')
   }

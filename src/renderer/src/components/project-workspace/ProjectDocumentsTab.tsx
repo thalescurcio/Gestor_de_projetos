@@ -4,7 +4,8 @@ import type {
   AttachProjectReferenceDocumentInput,
   CreateProjectReferenceLinkInput,
   DeleteProjectReferenceInput,
-  ProjectReference
+  ProjectReference,
+  UpdateProjectReferenceInput
 } from '../../../../shared/project-workspace'
 import { getFileExtension, maximumExpenseDocumentSizeBytes } from '../../utils/expense-document'
 import { ConfirmDialog } from '../ConfirmDialog'
@@ -15,7 +16,9 @@ interface ProjectDocumentsTabProps {
   onAttachDocument: (input: AttachProjectReferenceDocumentInput) => Promise<ProjectReference>
   onAddLink: (input: CreateProjectReferenceLinkInput) => Promise<ProjectReference>
   onDelete: (input: DeleteProjectReferenceInput) => Promise<void>
+  onUpdate: (input: UpdateProjectReferenceInput) => Promise<ProjectReference>
   onOpen: (referenceId: number) => Promise<void>
+  highlightedItemId?: number | null
 }
 
 const documentExtensions = [
@@ -74,7 +77,9 @@ export function ProjectDocumentsTab({
   onAttachDocument,
   onAddLink,
   onDelete,
-  onOpen
+  onUpdate,
+  onOpen,
+  highlightedItemId = null
 }: ProjectDocumentsTabProps): React.JSX.Element {
   const [title, setTitle] = useState('')
   const [stagedFiles, setStagedFiles] = useState<File[]>([])
@@ -86,6 +91,42 @@ export function ProjectDocumentsTab({
   const [searchTerm, setSearchTerm] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [referenceToDelete, setReferenceToDelete] = useState<ProjectReference | null>(null)
+  const [editingReference, setEditingReference] = useState<ProjectReference | null>(null)
+  const [editTitle, setEditTitle] = useState('')
+  const [editUrl, setEditUrl] = useState('')
+  const [editError, setEditError] = useState<string | null>(null)
+  const [isSavingEdit, setIsSavingEdit] = useState(false)
+
+  function openEditReference(reference: ProjectReference): void {
+    setEditingReference(reference)
+    setEditTitle(reference.title)
+    setEditUrl(reference.url ?? '')
+    setEditError(null)
+  }
+
+  async function handleSaveReferenceEdit(event: React.FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault()
+    if (!editingReference) return
+    setEditError(null)
+    if (!editTitle.trim()) {
+      setEditError('Informe um título para a referência.')
+      return
+    }
+    setIsSavingEdit(true)
+    try {
+      await onUpdate({
+        id: editingReference.id,
+        project_id: projectId,
+        title: editTitle,
+        url: editingReference.kind === 'link' ? editUrl : null
+      })
+      setEditingReference(null)
+    } catch (cause) {
+      setEditError(getErrorMessage(cause, 'Não foi possível salvar a referência.'))
+    } finally {
+      setIsSavingEdit(false)
+    }
+  }
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [isDeletingReference, setIsDeletingReference] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -345,6 +386,56 @@ export function ProjectDocumentsTab({
         </div>
       </form>
 
+      {editingReference && (
+        <form className="workspace-form project-documents-form" onSubmit={handleSaveReferenceEdit}>
+          <h4>Editar referência</h4>
+          <div className="workspace-form-grid">
+            <div className="form-field">
+              <label htmlFor="project-document-edit-title">Título</label>
+              <input
+                id="project-document-edit-title"
+                type="text"
+                value={editTitle}
+                onChange={(event) => setEditTitle(event.target.value)}
+                required
+                disabled={isSavingEdit}
+              />
+            </div>
+            {editingReference.kind === 'link' && (
+              <div className="form-field">
+                <label htmlFor="project-document-edit-url">URL</label>
+                <input
+                  id="project-document-edit-url"
+                  type="url"
+                  value={editUrl}
+                  onChange={(event) => setEditUrl(event.target.value)}
+                  required
+                  disabled={isSavingEdit}
+                />
+              </div>
+            )}
+          </div>
+          {editError && (
+            <p className="form-error" role="alert">
+              {editError}
+            </p>
+          )}
+          <div className="workspace-form-actions">
+            <button
+              className="secondary-button"
+              type="button"
+              disabled={isSavingEdit}
+              onClick={() => setEditingReference(null)}
+            >
+              Cancelar edição
+            </button>
+            <button className="primary-button" type="submit" disabled={isSavingEdit}>
+              {isSavingEdit ? 'Salvando...' : 'Salvar alterações'}
+            </button>
+          </div>
+        </form>
+      )}
+
       {references.length > 0 && (
         <div className="form-field project-documents-search">
           <label htmlFor="project-document-search">Buscar documento</label>
@@ -365,7 +456,13 @@ export function ProjectDocumentsTab({
       ) : (
         <ul className="document-list project-documents-list">
           {filteredReferences.map((reference) => (
-            <li key={reference.id}>
+            <li
+              key={reference.id}
+              id={
+                highlightedItemId === reference.id ? `highlighted-item-${reference.id}` : undefined
+              }
+              className={highlightedItemId === reference.id ? 'is-highlighted' : undefined}
+            >
               <div>
                 <strong>{reference.title}</strong>
                 <span>
@@ -386,6 +483,14 @@ export function ProjectDocumentsTab({
                   aria-label={`Abrir: ${reference.title}`}
                 >
                   Abrir
+                </button>
+                <button
+                  className="secondary-button"
+                  type="button"
+                  aria-label={`Editar: ${reference.title}`}
+                  onClick={() => openEditReference(reference)}
+                >
+                  Editar
                 </button>
                 <button
                   className="danger-button"

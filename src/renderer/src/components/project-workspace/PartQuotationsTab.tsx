@@ -1,16 +1,43 @@
-import { useEffect, useState } from 'react'
-import { formatCep, formatCurrencyBRL, getErrorMessage } from '../../utils/formatters'
-import type { ProductSearchResult, Quotation } from '../../../../shared/quotation'
+import { useEffect, useMemo, useState } from 'react'
+import {
+  formatCep,
+  formatCurrencyBRL,
+  formatDateBR,
+  getErrorMessage,
+  getTodayIsoDate,
+  roundCurrency
+} from '../../utils/formatters'
+import type {
+  ProductSearchResult,
+  Quotation,
+  QuotationStatus,
+  UpdateQuotationInput
+} from '../../../../shared/quotation'
+import { QuotationEditDialog } from './QuotationEditDialog'
 import { ConfirmDialog } from '../ConfirmDialog'
+import { FilterBar } from '../FilterBar'
+import { isIsoDateInPeriod, matchesSearchTerm, type PeriodPreset } from '../../utils/period-filter'
+
+const quotationStatusOptions: { value: QuotationStatus; label: string }[] = [
+  { value: 'quoted', label: 'Cotada' },
+  { value: 'ordered', label: 'Pedida' },
+  { value: 'received', label: 'Recebida' }
+]
+
+function isQuotationStatus(value: string): value is QuotationStatus {
+  return quotationStatusOptions.some((option) => option.value === value)
+}
 
 interface PartQuotationsTabProps {
   projectId: number
   onProductSelected: (product: ProductSearchResult) => void
+  highlightedItemId?: number | null
 }
 
 export function PartQuotationsTab({
   projectId,
-  onProductSelected
+  onProductSelected,
+  highlightedItemId = null
 }: PartQuotationsTabProps): React.JSX.Element {
   const [quotations, setQuotations] = useState<Quotation[]>([])
   const [isLoadingQuotations, setIsLoadingQuotations] = useState(true)
@@ -23,6 +50,57 @@ export function PartQuotationsTab({
   const [isDeletingId, setIsDeletingId] = useState<number | null>(null)
   const [quotationToDelete, setQuotationToDelete] = useState<Quotation | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [quotationToEdit, setQuotationToEdit] = useState<Quotation | null>(null)
+  const [isSavingQuotationEdit, setIsSavingQuotationEdit] = useState(false)
+  const [isUpdatingStatusId, setIsUpdatingStatusId] = useState<number | null>(null)
+  const [quotationUpdateError, setQuotationUpdateError] = useState<string | null>(null)
+  const [quotationSearch, setQuotationSearch] = useState('')
+  const [quotationPeriodPreset, setQuotationPeriodPreset] = useState<PeriodPreset>('all')
+  const [quotationFilterStartDate, setQuotationFilterStartDate] = useState('')
+  const [quotationFilterEndDate, setQuotationFilterEndDate] = useState('')
+
+  const filteredQuotations = useMemo(() => {
+    const today = getTodayIsoDate()
+    return quotations.filter(
+      (quotation) =>
+        isIsoDateInPeriod(
+          quotation.created_at.slice(0, 10),
+          quotationPeriodPreset,
+          today,
+          quotationFilterStartDate,
+          quotationFilterEndDate
+        ) &&
+        matchesSearchTerm(
+          quotationSearch,
+          quotation.product_name,
+          quotation.platform,
+          quotation.delivery_cep
+        )
+    )
+  }, [
+    quotations,
+    quotationPeriodPreset,
+    quotationFilterStartDate,
+    quotationFilterEndDate,
+    quotationSearch
+  ])
+
+  const filteredQuotationsTotal = useMemo(
+    () =>
+      roundCurrency(
+        filteredQuotations.reduce((total, quotation) => total + quotation.total_cost, 0)
+      ),
+    [filteredQuotations]
+  )
+
+  const hasActiveQuotationFilters = quotationPeriodPreset !== 'all' || quotationSearch.trim() !== ''
+
+  function clearQuotationFilters(): void {
+    setQuotationSearch('')
+    setQuotationPeriodPreset('all')
+    setQuotationFilterStartDate('')
+    setQuotationFilterEndDate('')
+  }
   const [searchError, setSearchError] = useState<string | null>(null)
   const [productLink, setProductLink] = useState('')
   const [linkedProduct, setLinkedProduct] = useState<ProductSearchResult | null>(null)
@@ -67,7 +145,8 @@ export function PartQuotationsTab({
     setIsSearching(true)
 
     try {
-      setProducts(await window.api.quotations.searchProducts(query.trim()))
+      const results = await window.api.quotations.searchProducts(query.trim())
+      setProducts([...results].sort((first, second) => first.price - second.price))
     } catch (cause) {
       setSearchError(getErrorMessage(cause, 'Não foi possível buscar os produtos.'))
       setProducts([])
@@ -104,6 +183,42 @@ export function PartQuotationsTab({
       setDeleteError(getErrorMessage(cause, 'Não foi possível excluir a cotação.'))
     } finally {
       setIsDeletingId(null)
+    }
+  }
+
+  async function handleSaveQuotationEdit(input: UpdateQuotationInput): Promise<void> {
+    setIsSavingQuotationEdit(true)
+    try {
+      const updated = await window.api.quotations.update(input)
+      setQuotations((current) => current.map((item) => (item.id === updated.id ? updated : item)))
+    } finally {
+      setIsSavingQuotationEdit(false)
+    }
+  }
+
+  async function handleQuotationStatusChange(
+    quotation: Quotation,
+    status: QuotationStatus
+  ): Promise<void> {
+    setQuotationUpdateError(null)
+    setIsUpdatingStatusId(quotation.id)
+    try {
+      const updated = await window.api.quotations.update({
+        id: quotation.id,
+        project_id: projectId,
+        product_name: quotation.product_name,
+        platform: quotation.platform,
+        product_price: quotation.product_price,
+        shipping_cost: quotation.shipping_cost,
+        delivery_cep: quotation.delivery_cep,
+        url: quotation.url,
+        status
+      })
+      setQuotations((current) => current.map((item) => (item.id === updated.id ? updated : item)))
+    } catch (cause) {
+      setQuotationUpdateError(getErrorMessage(cause, 'Não foi possível atualizar o status.'))
+    } finally {
+      setIsUpdatingStatusId(null)
     }
   }
 
@@ -236,6 +351,37 @@ export function PartQuotationsTab({
         <div className="panel-heading">
           <h3 id="saved-quotations-heading">Cotações salvas no projeto</h3>
         </div>
+        {quotationUpdateError && (
+          <p className="notice error-notice" role="alert">
+            {quotationUpdateError}
+          </p>
+        )}
+        {quotations.length > 0 && !isLoadingQuotations && !historyError && (
+          <>
+            <FilterBar
+              idPrefix="quotation-history-filter"
+              periodPreset={quotationPeriodPreset}
+              onPeriodPresetChange={setQuotationPeriodPreset}
+              customStartDate={quotationFilterStartDate}
+              customEndDate={quotationFilterEndDate}
+              onCustomStartDateChange={setQuotationFilterStartDate}
+              onCustomEndDateChange={setQuotationFilterEndDate}
+              search={quotationSearch}
+              onSearchChange={setQuotationSearch}
+              searchLabel="Buscar cotação"
+              searchPlaceholder="Produto, loja ou CEP"
+              onClearFilters={hasActiveQuotationFilters ? clearQuotationFilters : undefined}
+            />
+            {filteredQuotations.length > 0 && (
+              <p className="filter-summary" role="status">
+                {filteredQuotations.length}{' '}
+                {filteredQuotations.length === 1 ? 'cotação' : 'cotações'} ·{' '}
+                {formatCurrencyBRL(filteredQuotationsTotal)}
+                {hasActiveQuotationFilters ? ' no filtro atual' : ''}
+              </p>
+            )}
+          </>
+        )}
         {isLoadingQuotations ? (
           <p className="notice" role="status">
             Carregando cotações...
@@ -251,28 +397,45 @@ export function PartQuotationsTab({
           </div>
         ) : quotations.length === 0 ? (
           <p className="notice empty-notice">Nenhuma cotação salva neste projeto.</p>
+        ) : filteredQuotations.length === 0 ? (
+          <p className="notice empty-notice">Nenhuma cotação encontrada neste filtro.</p>
         ) : (
           <div className="table-wrapper">
             <table className="workspace-table quotations-table">
               <thead>
                 <tr>
                   <th scope="col">Cotação</th>
+                  <th scope="col">Data</th>
                   <th scope="col">Loja</th>
                   <th scope="col">Preço do produto</th>
                   <th scope="col">Frete</th>
                   <th scope="col">Total</th>
                   <th scope="col">CEP</th>
+                  <th scope="col">Status</th>
                   <th scope="col">Ações</th>
                 </tr>
               </thead>
               <tbody>
-                {quotations.map((quotation) => (
-                  <tr key={quotation.id}>
+                {filteredQuotations.map((quotation) => (
+                  <tr
+                    key={quotation.id}
+                    id={
+                      highlightedItemId === quotation.id
+                        ? `highlighted-item-${quotation.id}`
+                        : undefined
+                    }
+                    className={highlightedItemId === quotation.id ? 'is-highlighted' : undefined}
+                  >
                     <th scope="row">
                       <a href={quotation.url} target="_blank" rel="noreferrer">
                         {quotation.product_name}
                       </a>
                     </th>
+                    <td>
+                      <time dateTime={quotation.created_at}>
+                        {formatDateBR(quotation.created_at.slice(0, 10))}
+                      </time>
+                    </td>
                     <td>{quotation.platform}</td>
                     <td>{formatCurrencyBRL(quotation.product_price)}</td>
                     <td>{formatCurrencyBRL(quotation.shipping_cost)}</td>
@@ -281,18 +444,48 @@ export function PartQuotationsTab({
                     </td>
                     <td>{formatCep(quotation.delivery_cep)}</td>
                     <td>
-                      <button
-                        className="danger-button"
-                        type="button"
-                        aria-label={`Excluir cotação: ${quotation.product_name}`}
-                        onClick={() => {
-                          setDeleteError(null)
-                          setQuotationToDelete(quotation)
+                      <select
+                        aria-label={`Status da cotação ${quotation.product_name}`}
+                        value={quotation.status}
+                        disabled={isUpdatingStatusId === quotation.id || isDeletingId !== null}
+                        onChange={(event) => {
+                          const value = event.target.value
+                          if (isQuotationStatus(value)) {
+                            void handleQuotationStatusChange(quotation, value)
+                          }
                         }}
-                        disabled={isDeletingId !== null}
                       >
-                        Excluir
-                      </button>
+                        {quotationStatusOptions.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td>
+                      <div className="table-actions">
+                        <button
+                          className="secondary-button"
+                          type="button"
+                          aria-label={`Editar cotação: ${quotation.product_name}`}
+                          onClick={() => setQuotationToEdit(quotation)}
+                          disabled={isDeletingId !== null}
+                        >
+                          Editar
+                        </button>
+                        <button
+                          className="danger-button"
+                          type="button"
+                          aria-label={`Excluir cotação: ${quotation.product_name}`}
+                          onClick={() => {
+                            setDeleteError(null)
+                            setQuotationToDelete(quotation)
+                          }}
+                          disabled={isDeletingId !== null}
+                        >
+                          Excluir
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -301,6 +494,16 @@ export function PartQuotationsTab({
           </div>
         )}
       </section>
+
+      {quotationToEdit && (
+        <QuotationEditDialog
+          key={quotationToEdit.id}
+          quotation={quotationToEdit}
+          isSaving={isSavingQuotationEdit}
+          onClose={() => setQuotationToEdit(null)}
+          onSave={handleSaveQuotationEdit}
+        />
+      )}
 
       {quotationToDelete && (
         <ConfirmDialog

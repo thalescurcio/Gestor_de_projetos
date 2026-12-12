@@ -58,7 +58,8 @@ export function registerProjectDocumentHandlers(database: Database.Database): vo
          FROM project_documents d
          LEFT JOIN collaborators c ON c.id = d.collaborator_id
          WHERE d.project_id = ?
-         ORDER BY d.uploaded_at DESC, d.id DESC`
+         ORDER BY d.uploaded_at DESC, d.id DESC
+         LIMIT 2000`
       )
       .all(projectId)
   })
@@ -80,7 +81,8 @@ export function registerProjectDocumentHandlers(database: Database.Database): vo
            FROM project_documents d
            LEFT JOIN collaborators c ON c.id = d.collaborator_id
            WHERE d.expense_id = ? AND d.project_id = ?
-           ORDER BY d.uploaded_at ASC, d.id ASC`
+           ORDER BY d.uploaded_at ASC, d.id ASC
+           LIMIT 2000`
         )
         .all(input.expense_id as number, input.project_id as number)
     }

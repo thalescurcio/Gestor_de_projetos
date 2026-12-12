@@ -6,11 +6,13 @@ import type {
   UpdateCollaboratorInput
 } from '../shared/collaborator'
 import type { AppApi, CreateProjectInput, Project, UpdateProjectInput } from '../shared/project'
+import type { ApiSettingsStatus, SaveApiKeysInput } from '../shared/settings'
 import type { GlobalSearchResults } from '../shared/global-search'
 import type { GenerateProjectReportInput } from '../shared/project-report'
 import type {
   CreateQuotationInput,
   DeleteQuotationInput,
+  UpdateQuotationInput,
   MercadoLivreShippingQuote,
   MercadoLivreShippingRequest,
   ProductSearchResult,
@@ -50,6 +52,8 @@ import type {
   UpdateCollaboratorTaskInput,
   UpdateDailyActivityInput,
   UpdateMeetingReportInput,
+  UpdateProjectEventInput,
+  UpdateProjectReferenceInput,
   UpdateProjectExpenseInput,
   UploadProjectDocumentInput,
   CreateProjectReferenceLinkInput,
@@ -320,6 +324,13 @@ const api: AppApi = {
       },
       delete: async (input: DeleteProjectEventInput): Promise<void> => {
         await ipcRenderer.invoke('events:delete', input)
+      },
+      update: async (input: UpdateProjectEventInput): Promise<ProjectEvent> => {
+        const event: unknown = await ipcRenderer.invoke('events:update', input)
+        if (!isProjectEvent(event)) {
+          throw new Error('A resposta do IPC events:update é inválida.')
+        }
+        return event
       }
     },
     tasks: {
@@ -382,6 +393,13 @@ const api: AppApi = {
         }
         return ref as ProjectReference
       },
+      update: async (input: UpdateProjectReferenceInput): Promise<ProjectReference> => {
+        const ref: unknown = await ipcRenderer.invoke('references:update', input)
+        if (!isProjectReference(ref)) {
+          throw new Error('A resposta do IPC references:update é inválida.')
+        }
+        return ref as ProjectReference
+      },
       delete: async (input: DeleteProjectReferenceInput): Promise<void> => {
         await ipcRenderer.invoke('references:delete', input)
       },
@@ -431,6 +449,13 @@ const api: AppApi = {
       }
       return quotation
     },
+    update: async (input: UpdateQuotationInput): Promise<Quotation> => {
+      const quotation: unknown = await ipcRenderer.invoke('quotations:update', input)
+      if (!isQuotation(quotation)) {
+        throw new Error('A resposta do IPC quotations:update é inválida.')
+      }
+      return quotation
+    },
     delete: async (input: DeleteQuotationInput): Promise<void> => {
       await ipcRenderer.invoke('quotations:delete', input)
     },
@@ -473,7 +498,43 @@ const api: AppApi = {
       }
       return filePath
     }
+  },
+  settings: {
+    getStatus: async (): Promise<ApiSettingsStatus> => {
+      const status: unknown = await ipcRenderer.invoke('settings:get-api-status')
+      if (!isApiSettingsStatus(status)) {
+        throw new Error('A resposta do IPC settings:get-api-status é inválida.')
+      }
+      return status
+    },
+    saveKeys: async (input: SaveApiKeysInput): Promise<ApiSettingsStatus> => {
+      const status: unknown = await ipcRenderer.invoke('settings:save-api-keys', input)
+      if (!isApiSettingsStatus(status)) {
+        throw new Error('A resposta do IPC settings:save-api-keys é inválida.')
+      }
+      return status
+    }
   }
+}
+
+function isApiSettingsStatus(value: unknown): value is ApiSettingsStatus {
+  if (typeof value !== 'object' || value === null) return false
+  const status = value as Record<string, unknown>
+  return (
+    isApiServiceStatus(status.serpApi) &&
+    isApiServiceStatus(status.melhorEnvio) &&
+    typeof (status.melhorEnvio as Record<string, unknown>).environment === 'string' &&
+    isApiServiceStatus(status.mercadoLivre)
+  )
+}
+
+function isApiServiceStatus(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null) return false
+  const service = value as Record<string, unknown>
+  return (
+    typeof service.configured === 'boolean' &&
+    (service.valid === null || typeof service.valid === 'boolean')
+  )
 }
 
 function isQuotation(value: unknown): value is Quotation {
@@ -492,7 +553,9 @@ function isQuotation(value: unknown): value is Quotation {
     Number.isFinite(quotation.total_cost) &&
     typeof quotation.delivery_cep === 'string' &&
     typeof quotation.url === 'string' &&
-    typeof quotation.status === 'string' &&
+    (quotation.status === 'quoted' ||
+      quotation.status === 'ordered' ||
+      quotation.status === 'received') &&
     typeof quotation.created_at === 'string'
   )
 }
@@ -560,14 +623,28 @@ function isGlobalSearchResults(value: unknown): value is GlobalSearchResults {
     results.projects.every(isProject) &&
     isArrayOf(results.documents, isGlobalSearchMatch) &&
     isArrayOf(results.expenses, isGlobalSearchMatch) &&
-    isArrayOf(results.bureaucraticSteps, isGlobalSearchMatch)
+    isArrayOf(results.bureaucraticSteps, isGlobalSearchMatch) &&
+    isArrayOf(results.meetings, isGlobalSearchMatch) &&
+    isArrayOf(results.activities, isGlobalSearchMatch) &&
+    isArrayOf(results.collaborators, isGlobalSearchMatch) &&
+    isArrayOf(results.tasks, isGlobalSearchMatch) &&
+    isArrayOf(results.events, isGlobalSearchMatch) &&
+    isArrayOf(results.quotations, isGlobalSearchMatch) &&
+    isArrayOf(results.references, isGlobalSearchMatch)
   )
 }
 
 function isGlobalSearchMatch(value: unknown): value is GlobalSearchResults['documents'][number] {
   if (typeof value !== 'object' || value === null) return false
   const match = value as Record<string, unknown>
-  return isPositiveId(match.id) && typeof match.title === 'string' && isProject(match.project)
+  return (
+    isPositiveId(match.id) &&
+    typeof match.title === 'string' &&
+    (match.subtitle === null || typeof match.subtitle === 'string') &&
+    (match.collaboratorId === null || isPositiveId(match.collaboratorId)) &&
+    (match.eventDate === null || typeof match.eventDate === 'string') &&
+    isProject(match.project)
+  )
 }
 
 function isCollaborator(value: unknown): value is Collaborator {

@@ -3,7 +3,9 @@ import type Database from 'better-sqlite3'
 import type {
   CreateQuotationInput,
   MercadoLivreShippingRequest,
-  Quotation
+  Quotation,
+  QuotationStatus,
+  UpdateQuotationInput
 } from '../../shared/quotation'
 import { assertProjectExists } from '../db/assertions'
 import { calculateMercadoLivreShipping, searchMercadoLivreProduct } from '../services/mercadolivre'
@@ -26,7 +28,8 @@ export function registerQuotationsHandlers(database: Database.Database): void {
                 total_cost, delivery_cep, url, status, created_at
          FROM quotations
          WHERE project_id = ?
-         ORDER BY created_at DESC, id DESC`
+         ORDER BY created_at DESC, id DESC
+         LIMIT 2000`
       )
       .all(validatedProjectId)
   })
@@ -55,6 +58,38 @@ export function registerQuotationsHandlers(database: Database.Database): void {
       )
 
     if (!result) throw new Error('Não foi possível recuperar a cotação criada.')
+    return result
+  })
+
+  ipcMain.handle('quotations:update', (_event, value: unknown): Quotation => {
+    const input = validateUpdateQuotationInput(value)
+    assertProjectExists(database, input.project_id)
+    const result = database
+      .prepare<
+        [string, string, number, number, number, string, string, QuotationStatus, number, number],
+        Quotation
+      >(
+        `UPDATE quotations
+         SET product_name = ?, platform = ?, product_price = ?, shipping_cost = ?,
+             total_cost = ?, delivery_cep = ?, url = ?, status = ?
+         WHERE id = ? AND project_id = ?
+         RETURNING id, project_id, product_name, platform, product_price, shipping_cost,
+                   total_cost, delivery_cep, url, status, created_at`
+      )
+      .get(
+        input.product_name,
+        input.platform,
+        input.product_price,
+        input.shipping_cost,
+        input.total_cost,
+        normalizeCep(input.delivery_cep),
+        input.url,
+        input.status,
+        input.id,
+        input.project_id
+      )
+
+    if (!result) throw new Error('A cotação não foi encontrada neste projeto.')
     return result
   })
 
@@ -119,6 +154,40 @@ function validateCreateQuotationInput(value: unknown): ValidatedCreateQuotationI
     delivery_cep: deliveryCep,
     url
   }
+}
+
+interface ValidatedUpdateQuotationInput extends UpdateQuotationInput {
+  total_cost: number
+}
+
+function validateUpdateQuotationInput(value: unknown): ValidatedUpdateQuotationInput {
+  const input = asRecord(value)
+  if (!input) throw new Error('Os dados da cotação são inválidos.')
+
+  const id = requireId(input.id, 'cotação')
+  const projectId = requireId(input.project_id, 'projeto')
+  if (!isQuotationStatus(input.status)) {
+    throw new Error('O status da cotação é inválido.')
+  }
+  const productPrice = roundCurrency(requireAmount(input.product_price, 'preço do produto'))
+  const shippingCost = roundCurrency(requireAmount(input.shipping_cost, 'valor do frete'))
+
+  return {
+    id,
+    project_id: projectId,
+    product_name: requireText(input.product_name, 'produto', 300),
+    platform: requireText(input.platform, 'loja', 120),
+    product_price: productPrice,
+    shipping_cost: shippingCost,
+    total_cost: roundCurrency(productPrice + shippingCost),
+    delivery_cep: requireCep(input.delivery_cep),
+    url: requireHttpUrl(input.url),
+    status: input.status
+  }
+}
+
+function isQuotationStatus(value: unknown): value is QuotationStatus {
+  return value === 'quoted' || value === 'ordered' || value === 'received'
 }
 
 function validateMercadoLivreShippingRequest(value: unknown): MercadoLivreShippingRequest {

@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   formatCep,
   formatCurrencyBRL,
@@ -32,6 +32,9 @@ import {
   type ExtractedExpenseDocument
 } from '../../utils/expense-document'
 import { ConfirmDialog } from '../ConfirmDialog'
+import { downloadCsv } from '../../utils/csv-export'
+import { FilterBar } from '../FilterBar'
+import { isIsoDateInPeriod, matchesSearchTerm, type PeriodPreset } from '../../utils/period-filter'
 
 interface ProjectExpensesTabProps {
   expenses: ProjectExpense[]
@@ -44,6 +47,7 @@ interface ProjectExpensesTabProps {
   onDeleteDocument: (input: DeleteProjectDocumentInput) => Promise<void>
   onSave: (input: ProjectExpenseInput | UpdateProjectExpenseInput) => Promise<ProjectExpense>
   onDeleteExpense: (input: DeleteProjectExpenseInput) => Promise<void>
+  highlightedExpenseId?: number | null
 }
 
 const expenseDocumentKindLabels: Record<ExtractedExpenseDocument['kind'], string> = {
@@ -105,7 +109,8 @@ export function ProjectExpensesTab({
   onAttachDocument,
   onDeleteDocument,
   onSave,
-  onDeleteExpense
+  onDeleteExpense,
+  highlightedExpenseId = null
 }: ProjectExpensesTabProps): React.JSX.Element {
   const [isFormOpen, setIsFormOpen] = useState(selectedProductDraft !== null)
   const [isQuotationDraft, setIsQuotationDraft] = useState(selectedProductDraft !== null)
@@ -130,7 +135,7 @@ export function ProjectExpensesTab({
   const [shippingError, setShippingError] = useState<string | null>(null)
   const [quotationError, setQuotationError] = useState<string | null>(null)
   const [savedQuotation, setSavedQuotation] = useState<Quotation | null>(null)
-  const [expandedExpenseId, setExpandedExpenseId] = useState<number | null>(null)
+  const [expandedExpenseId, setExpandedExpenseId] = useState<number | null>(highlightedExpenseId)
   const [expenseDocuments, setExpenseDocuments] = useState<ProjectDocument[]>([])
   const [isLoadingDocuments, setIsLoadingDocuments] = useState(false)
   const [isUploadingDocument, setIsUploadingDocument] = useState(false)
@@ -144,6 +149,14 @@ export function ProjectExpensesTab({
     message: string
     action: () => void
   } | null>(null)
+  const [isDiscardQuotationOpen, setIsDiscardQuotationOpen] = useState(false)
+  const [isDiscardingQuotation, setIsDiscardingQuotation] = useState(false)
+  const [discardQuotationError, setDiscardQuotationError] = useState<string | null>(null)
+  const [expenseSearch, setExpenseSearch] = useState('')
+  const [expenseTypeFilter, setExpenseTypeFilter] = useState<'all' | ExpenseType>('all')
+  const [expensePeriodPreset, setExpensePeriodPreset] = useState<PeriodPreset>('all')
+  const [expenseFilterStartDate, setExpenseFilterStartDate] = useState('')
+  const [expenseFilterEndDate, setExpenseFilterEndDate] = useState('')
   const [stagedDocuments, setStagedDocuments] = useState<File[]>([])
   const [isReadingDocument, setIsReadingDocument] = useState(false)
   const [documentProgress, setDocumentProgress] = useState<string | null>(null)
@@ -157,6 +170,50 @@ export function ProjectExpensesTab({
     : null
   const usesMercadoLivre =
     selectedProductDraft !== null && isMercadoLivreProduct(selectedProductDraft)
+
+  const filteredExpenses = useMemo(() => {
+    const today = getTodayIsoDate()
+    return expenses.filter(
+      (expense) =>
+        (expenseTypeFilter === 'all' || expense.expense_type === expenseTypeFilter) &&
+        isIsoDateInPeriod(
+          expense.expense_date,
+          expensePeriodPreset,
+          today,
+          expenseFilterStartDate,
+          expenseFilterEndDate
+        ) &&
+        matchesSearchTerm(
+          expenseSearch,
+          expense.description,
+          expense.justification,
+          expense.third_party_name
+        )
+    )
+  }, [
+    expenses,
+    expenseTypeFilter,
+    expensePeriodPreset,
+    expenseFilterStartDate,
+    expenseFilterEndDate,
+    expenseSearch
+  ])
+
+  const filteredExpensesTotal = useMemo(
+    () => roundCurrency(filteredExpenses.reduce((total, expense) => total + expense.amount, 0)),
+    [filteredExpenses]
+  )
+
+  const hasActiveExpenseFilters =
+    expenseTypeFilter !== 'all' || expensePeriodPreset !== 'all' || expenseSearch.trim() !== ''
+
+  function clearExpenseFilters(): void {
+    setExpenseSearch('')
+    setExpenseTypeFilter('all')
+    setExpensePeriodPreset('all')
+    setExpenseFilterStartDate('')
+    setExpenseFilterEndDate('')
+  }
 
   const isExpenseFormDirty = editingExpense
     ? expenseDate !== editingExpense.expense_date ||
@@ -244,19 +301,39 @@ export function ProjectExpensesTab({
     setIsFormOpen(true)
   }
 
-  async function loadExpenseDocuments(expenseId: number): Promise<void> {
-    const documents = await window.api.projectWorkspace.documents.listByExpense(
-      projectId,
-      expenseId
-    )
-    setExpenseDocuments(documents)
-  }
+  const expenseDocumentsRequestRef = useRef(0)
+
+  const loadExpenseDocuments = useCallback(
+    async (expenseId: number): Promise<void> => {
+      const requestId = ++expenseDocumentsRequestRef.current
+      try {
+        const documents = await window.api.projectWorkspace.documents.listByExpense(
+          projectId,
+          expenseId
+        )
+        if (expenseDocumentsRequestRef.current !== requestId) return
+        setExpenseDocuments(
+          [...documents].sort(
+            (first, second) =>
+              second.uploaded_at.localeCompare(first.uploaded_at) || second.id - first.id
+          )
+        )
+      } finally {
+        if (expenseDocumentsRequestRef.current === requestId) {
+          setIsLoadingDocuments(false)
+        }
+      }
+    },
+    [projectId]
+  )
 
   async function toggleExpenseDocuments(expense: ProjectExpense): Promise<void> {
     setDocumentsError(null)
     if (expandedExpenseId === expense.id) {
+      expenseDocumentsRequestRef.current += 1
       setExpandedExpenseId(null)
       setExpenseDocuments([])
+      setIsLoadingDocuments(false)
       return
     }
 
@@ -269,14 +346,22 @@ export function ProjectExpensesTab({
       setDocumentsError(
         getErrorMessage(cause, 'Não foi possível carregar os comprovantes desta despesa.')
       )
-    } finally {
-      setIsLoadingDocuments(false)
     }
   }
+
+  useEffect(() => {
+    if (highlightedExpenseId === null) return
+    void loadExpenseDocuments(highlightedExpenseId).catch((cause: unknown) => {
+      setDocumentsError(
+        getErrorMessage(cause, 'Não foi possível carregar os comprovantes desta despesa.')
+      )
+    })
+  }, [highlightedExpenseId, loadExpenseDocuments])
 
   async function handleUploadExpenseDocument(expenseId: number): Promise<void> {
     setDocumentsError(null)
     setIsUploadingDocument(true)
+    setIsLoadingDocuments(true)
     try {
       await onUploadDocument({
         project_id: projectId,
@@ -330,7 +415,7 @@ export function ProjectExpensesTab({
   }
 
   async function handleStagedExpenseDocuments(files: File[]): Promise<void> {
-    if (files.length === 0) return
+    if (files.length === 0 || isReadingDocument) return
 
     setDocumentNotice(null)
     setDocumentError(null)
@@ -345,28 +430,47 @@ export function ProjectExpensesTab({
     if (accepted.length === 0) return
 
     setStagedDocuments((current) => [...current, ...accepted])
-    await readExpenseDocumentValues(accepted[0])
+
+    let appliedValues = false
+    let fallbackNotice: string | null = null
+    for (const file of accepted) {
+      const result = await readExpenseDocumentValues(file)
+      if (!result) {
+        fallbackNotice ??= `Arquivo "${file.name}" será anexado à despesa. Este formato não permite leitura automática de valores — preencha os campos manualmente.`
+        continue
+      }
+      const { parsed, source } = result
+      const hasValues = parsed.amount !== null || parsed.date !== null || parsed.payee !== null
+      if (!hasValues) {
+        fallbackNotice ??= buildDocumentReadNotice(file.name, source, parsed)
+        continue
+      }
+      if (!appliedValues) {
+        applyExtractedExpenseValues(parsed)
+        setDocumentNotice(buildDocumentReadNotice(file.name, source, parsed))
+        appliedValues = true
+      }
+    }
+    if (!appliedValues && fallbackNotice !== null) {
+      setDocumentNotice(fallbackNotice)
+    }
   }
 
-  async function readExpenseDocumentValues(file: File): Promise<void> {
+  async function readExpenseDocumentValues(
+    file: File
+  ): Promise<{ parsed: ExtractedExpenseDocument; source: string } | null> {
     setIsReadingDocument(true)
     setDocumentProgress(`Lendo "${file.name}"...`)
     try {
       const { text, source } = await extractExpenseDocumentText(file, setDocumentProgress)
-      if (source === null) {
-        setDocumentNotice(
-          `Arquivo "${file.name}" será anexado à despesa. Este formato não permite leitura automática de valores — preencha os campos manualmente.`
-        )
-        return
-      }
+      if (source === null) return null
 
-      const parsed = parseExpenseDocumentText(text)
-      applyExtractedExpenseValues(parsed)
-      setDocumentNotice(buildDocumentReadNotice(file.name, source, parsed))
+      return { parsed: parseExpenseDocumentText(text), source }
     } catch (cause) {
       setDocumentError(
         `${getErrorMessage(cause, 'Não foi possível ler o documento.')} O arquivo será anexado mesmo assim — preencha os campos manualmente.`
       )
+      return null
     } finally {
       setIsReadingDocument(false)
       setDocumentProgress(null)
@@ -377,10 +481,9 @@ export function ProjectExpensesTab({
     if (parsed.amount !== null) setAmount(parsed.amount.toFixed(2))
     if (parsed.date !== null) setExpenseDate(parsed.date)
     if (parsed.payee !== null) {
-      if (description.trim() === '') setDescription(parsed.payee)
-      if (expenseType === 'third_party' && thirdPartyName.trim() === '') {
-        setThirdPartyName(parsed.payee)
-      }
+      const payee = parsed.payee
+      setDescription((current) => (current.trim() === '' ? payee : current))
+      setThirdPartyName((current) => (current.trim() === '' ? payee : current))
     }
   }
 
@@ -516,6 +619,41 @@ export function ProjectExpensesTab({
     }
   }
 
+  async function handleConfirmDiscardQuotation(): Promise<void> {
+    if (!savedQuotation) return
+    setDiscardQuotationError(null)
+    setIsDiscardingQuotation(true)
+    try {
+      await window.api.quotations.delete({ id: savedQuotation.id, project_id: projectId })
+      setSavedQuotation(null)
+      setSelectedShippingId(null)
+      if (activeProductDraft) {
+        setAmount(activeProductDraft.price.toFixed(2))
+      }
+      setIsDiscardQuotationOpen(false)
+    } catch (cause) {
+      setDiscardQuotationError(
+        getErrorMessage(cause, 'Não foi possível descartar a cotação salva.')
+      )
+    } finally {
+      setIsDiscardingQuotation(false)
+    }
+  }
+
+  function handleExportExpenses(): void {
+    downloadCsv(`despesas-projeto-${projectId}.csv`, [
+      ['Data', 'Tipo', 'Descrição', 'Justificativa', 'Terceiro', 'Valor'],
+      ...filteredExpenses.map((expense) => [
+        expense.expense_date,
+        expense.expense_type === 'supply' ? 'Insumo' : 'Terceiro',
+        expense.description,
+        expense.justification,
+        expense.third_party_name ?? '',
+        expense.amount.toFixed(2).replace('.', ',')
+      ])
+    ])
+  }
+
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault()
     setError(null)
@@ -552,7 +690,7 @@ export function ProjectExpensesTab({
       const savedExpense = await onSave(
         editingExpense ? { ...input, id: editingExpense.id } : input
       )
-      const failedAttachments: string[] = []
+      const failedAttachmentFiles: File[] = []
       for (const file of stagedDocuments) {
         try {
           const sourcePath = window.api.getPathForFile(file)
@@ -563,14 +701,21 @@ export function ProjectExpensesTab({
             source_path: sourcePath
           })
         } catch {
-          failedAttachments.push(file.name)
+          failedAttachmentFiles.push(file)
         }
       }
-      resetForm()
-      if (failedAttachments.length > 0) {
+      if (failedAttachmentFiles.length > 0) {
+        applyEditForm(savedExpense)
+        setStagedDocuments(failedAttachmentFiles)
         setAttachmentsNotice(
-          `Despesa salva, mas não foi possível anexar: ${failedAttachments.join(', ')}. Abra "Ver comprovantes" na despesa para tentar novamente.`
+          `Despesa salva, mas não foi possível anexar: ${failedAttachmentFiles
+            .map((file) => file.name)
+            .join(
+              ', '
+            )}. Os arquivos foram mantidos no formulário — confira os campos e salve novamente para anexá-los.`
         )
+      } else {
+        resetForm()
       }
     } catch (cause) {
       setError(getErrorMessage(cause, 'Não foi possível salvar a despesa. Tente novamente.'))
@@ -588,11 +733,23 @@ export function ProjectExpensesTab({
           <h3 id="expenses-heading">Gastos do projeto</h3>
           <p>Registre insumos e serviços de trabalhadores terceiros.</p>
         </div>
-        {!isFormOpen && (
-          <button className="primary-button" type="button" onClick={openCreateForm}>
-            Nova despesa
-          </button>
-        )}
+        <div className="workspace-form-actions">
+          {expenses.length > 0 && (
+            <button
+              className="secondary-button"
+              type="button"
+              disabled={filteredExpenses.length === 0}
+              onClick={handleExportExpenses}
+            >
+              Exportar CSV
+            </button>
+          )}
+          {!isFormOpen && (
+            <button className="primary-button" type="button" onClick={openCreateForm}>
+              Nova despesa
+            </button>
+          )}
+        </div>
       </div>
 
       {attachmentsNotice && (
@@ -813,7 +970,18 @@ export function ProjectExpensesTab({
 
           {savedQuotation && (
             <p className="notice" role="status">
-              Cotação salva. Revise os dados abaixo e salve a despesa para registrá-la no projeto.
+              Cotação salva. Revise os dados abaixo e salve a despesa para registrá-la no projeto.{' '}
+              <button
+                className="secondary-button"
+                type="button"
+                disabled={isDiscardingQuotation}
+                onClick={() => {
+                  setDiscardQuotationError(null)
+                  setIsDiscardQuotationOpen(true)
+                }}
+              >
+                Descartar cotação salva
+              </button>
             </p>
           )}
           {quotationError && (
@@ -848,7 +1016,7 @@ export function ProjectExpensesTab({
                 value={expenseDate}
                 onChange={(event) => setExpenseDate(event.target.value)}
                 required
-                disabled={isSaving}
+                disabled={isSaving || isReadingDocument}
               />
             </div>
             <div className="form-field">
@@ -859,7 +1027,7 @@ export function ProjectExpensesTab({
                 onChange={(event) =>
                   setExpenseType(event.target.value === 'third_party' ? 'third_party' : 'supply')
                 }
-                disabled={isSaving || selectedProductDraft !== null}
+                disabled={isSaving || isReadingDocument || selectedProductDraft !== null}
               >
                 <option value="supply">Insumo</option>
                 <option value="third_party">Trabalhador terceiro</option>
@@ -875,7 +1043,7 @@ export function ProjectExpensesTab({
                 value={amount}
                 onChange={(event) => setAmount(event.target.value)}
                 required
-                disabled={isSaving}
+                disabled={isSaving || isReadingDocument}
               />
             </div>
           </div>
@@ -888,7 +1056,7 @@ export function ProjectExpensesTab({
                 value={thirdPartyName}
                 onChange={(event) => setThirdPartyName(event.target.value)}
                 required
-                disabled={isSaving}
+                disabled={isSaving || isReadingDocument}
               />
             </div>
           )}
@@ -900,7 +1068,7 @@ export function ProjectExpensesTab({
               value={description}
               onChange={(event) => setDescription(event.target.value)}
               required
-              disabled={isSaving}
+              disabled={isSaving || isReadingDocument}
             />
           </div>
           <div className="form-field">
@@ -911,7 +1079,7 @@ export function ProjectExpensesTab({
               value={justification}
               onChange={(event) => setJustification(event.target.value)}
               required
-              disabled={isSaving}
+              disabled={isSaving || isReadingDocument}
             />
           </div>
           <div
@@ -1038,8 +1206,54 @@ export function ProjectExpensesTab({
         </form>
       )}
 
+      {expenses.length > 0 && (
+        <>
+          <FilterBar
+            idPrefix="expense-filter"
+            periodPreset={expensePeriodPreset}
+            onPeriodPresetChange={setExpensePeriodPreset}
+            customStartDate={expenseFilterStartDate}
+            customEndDate={expenseFilterEndDate}
+            onCustomStartDateChange={setExpenseFilterStartDate}
+            onCustomEndDateChange={setExpenseFilterEndDate}
+            search={expenseSearch}
+            onSearchChange={setExpenseSearch}
+            searchLabel="Buscar despesa"
+            searchPlaceholder="Descrição, justificativa ou terceiro"
+            onClearFilters={hasActiveExpenseFilters ? clearExpenseFilters : undefined}
+          >
+            <div className="form-field">
+              <label htmlFor="expense-filter-type">Tipo</label>
+              <select
+                id="expense-filter-type"
+                value={expenseTypeFilter}
+                onChange={(event) => {
+                  const value = event.target.value
+                  if (value === 'all' || value === 'supply' || value === 'third_party') {
+                    setExpenseTypeFilter(value)
+                  }
+                }}
+              >
+                <option value="all">Todos os tipos</option>
+                <option value="supply">Insumo</option>
+                <option value="third_party">Terceiro</option>
+              </select>
+            </div>
+          </FilterBar>
+          {filteredExpenses.length > 0 && (
+            <p className="filter-summary" role="status">
+              {filteredExpenses.length} {filteredExpenses.length === 1 ? 'despesa' : 'despesas'} ·{' '}
+              {formatCurrencyBRL(filteredExpensesTotal)}
+              {hasActiveExpenseFilters ? ' no filtro atual' : ''}
+            </p>
+          )}
+        </>
+      )}
+
       {expenses.length === 0 ? (
         <p className="notice empty-notice">Nenhuma despesa registrada para este projeto.</p>
+      ) : filteredExpenses.length === 0 ? (
+        <p className="notice empty-notice">Nenhuma despesa encontrada neste filtro.</p>
       ) : (
         <div className="table-wrapper">
           <table className="workspace-table expenses-table">
@@ -1055,9 +1269,16 @@ export function ProjectExpensesTab({
               </tr>
             </thead>
             <tbody>
-              {expenses.map((expense) => (
+              {filteredExpenses.map((expense) => (
                 <Fragment key={expense.id}>
-                  <tr>
+                  <tr
+                    id={
+                      highlightedExpenseId === expense.id
+                        ? `highlighted-item-${expense.id}`
+                        : undefined
+                    }
+                    className={highlightedExpenseId === expense.id ? 'is-highlighted' : undefined}
+                  >
                     <td>
                       <time dateTime={expense.expense_date}>
                         {formatDateBR(expense.expense_date)}
@@ -1184,6 +1405,27 @@ export function ProjectExpensesTab({
             </tbody>
           </table>
         </div>
+      )}
+
+      {isDiscardQuotationOpen && savedQuotation && (
+        <ConfirmDialog
+          title="Descartar cotação salva?"
+          message={
+            <>
+              Excluir a cotação salva de <strong>{savedQuotation.product_name}</strong>? Você poderá
+              escolher outra opção de frete e salvar uma nova cotação.
+            </>
+          }
+          confirmLabel="Descartar"
+          busyLabel="Descartando..."
+          isBusy={isDiscardingQuotation}
+          error={discardQuotationError}
+          onConfirm={handleConfirmDiscardQuotation}
+          onClose={() => {
+            setIsDiscardQuotationOpen(false)
+            setDiscardQuotationError(null)
+          }}
+        />
       )}
 
       {discardAction && (

@@ -8,7 +8,8 @@ import type {
   CreateProjectReferenceDocumentInput,
   CreateProjectReferenceLinkInput,
   DeleteProjectReferenceInput,
-  ProjectReference
+  ProjectReference,
+  UpdateProjectReferenceInput
 } from '../../../shared/project-workspace'
 import { assertProjectExists } from '../../db/assertions'
 import {
@@ -60,7 +61,8 @@ export function registerProjectReferenceHandlers(database: Database.Database): v
         `SELECT id, project_id, kind, title, url, original_name, mime_type, file_size, created_at
          FROM project_references
          WHERE project_id = ?
-         ORDER BY created_at DESC, id DESC`
+         ORDER BY created_at DESC, id DESC
+         LIMIT 2000`
       )
       .all(id)
   })
@@ -134,6 +136,45 @@ export function registerProjectReferenceHandlers(database: Database.Database): v
       return storeReferenceDocument(database, value.source_path, value.project_id, title)
     }
   )
+
+  ipcMain.handle('references:update', (_event, value: unknown): ProjectReference => {
+    if (!isUpdateProjectReferenceInput(value)) {
+      throw new Error('Os dados da referência são inválidos.')
+    }
+
+    const title = value.title.trim()
+    if (!title) throw new Error('Informe um título para a referência.')
+    if (title.length > 200) {
+      throw new Error('O título da referência excede o limite de 200 caracteres.')
+    }
+
+    assertProjectExists(database, value.project_id)
+
+    const existing = database
+      .prepare<[number, number], { kind: ProjectReference['kind'] }>(
+        'SELECT kind FROM project_references WHERE id = ? AND project_id = ?'
+      )
+      .get(value.id, value.project_id)
+    if (!existing) throw new Error('A referência não foi encontrada neste projeto.')
+
+    if (existing.kind === 'link') {
+      const safeUrl = parseHttpUrl(value.url ?? '')
+      if (!safeUrl) throw new Error('Informe uma URL válida (http ou https).')
+      database
+        .prepare<[string, string, number, number]>(
+          'UPDATE project_references SET title = ?, url = ? WHERE id = ? AND project_id = ?'
+        )
+        .run(title, safeUrl, value.id, value.project_id)
+    } else {
+      database
+        .prepare<[string, number, number]>(
+          'UPDATE project_references SET title = ? WHERE id = ? AND project_id = ?'
+        )
+        .run(title, value.id, value.project_id)
+    }
+
+    return getReference(database, value.id)
+  })
 
   ipcMain.handle('references:delete', async (_event, value: unknown): Promise<void> => {
     if (!isDeleteProjectReferenceInput(value)) {
@@ -300,6 +341,17 @@ function isAttachProjectReferenceDocumentInput(
     typeof input.title === 'string' &&
     typeof input.source_path === 'string' &&
     input.source_path.trim() !== ''
+  )
+}
+
+function isUpdateProjectReferenceInput(value: unknown): value is UpdateProjectReferenceInput {
+  const input = asRecord(value)
+  return (
+    input !== null &&
+    isPositiveId(input.id) &&
+    isPositiveId(input.project_id) &&
+    typeof input.title === 'string' &&
+    (input.url === null || typeof input.url === 'string')
   )
 }
 

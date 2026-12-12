@@ -26,6 +26,7 @@ import {
   type ActivitySortDirection
 } from '../../utils/daily-activity-filter'
 import { DailyActivityFilterBar } from './DailyActivityFilterBar'
+import { downloadCsv } from '../../utils/csv-export'
 
 interface DailyLogTabProps {
   projectId: number
@@ -39,6 +40,8 @@ interface DailyLogTabProps {
   onUploadDocument: (input: UploadProjectDocumentInput) => Promise<void>
   onOpenDocument: (documentId: number) => Promise<void>
   onDeleteDocument: (input: DeleteProjectDocumentInput) => Promise<void>
+  highlightedActivityId?: number | null
+  highlightedDocumentId?: number | null
 }
 
 export function DailyLogTab({
@@ -52,7 +55,9 @@ export function DailyLogTab({
   onDeleteActivity,
   onUploadDocument,
   onOpenDocument,
-  onDeleteDocument
+  onDeleteDocument,
+  highlightedActivityId = null,
+  highlightedDocumentId = null
 }: DailyLogTabProps): React.JSX.Element {
   const [editingActivity, setEditingActivity] = useState<DailyActivity | null>(null)
   const [activityDate, setActivityDate] = useState(getTodayIsoDate)
@@ -200,6 +205,19 @@ export function DailyLogTab({
     }
   }
 
+  function handleExportActivities(): void {
+    downloadCsv(`atividades-projeto-${projectId}.csv`, [
+      ['Data', 'Colaborador', 'Horas trabalhadas', 'Valor', 'Atividade'],
+      ...filteredActivities.map((activity) => [
+        activity.activity_date,
+        activity.collaborator_name ?? 'Projeto',
+        formatHoursWorked(activity.hours_worked),
+        activity.total_payment.toFixed(2).replace('.', ','),
+        activity.description
+      ])
+    ])
+  }
+
   async function handleUpload(): Promise<void> {
     setDocumentError(null)
     try {
@@ -262,6 +280,14 @@ export function DailyLogTab({
             <h3 id="daily-log-heading">Diário do projeto</h3>
             <p>Consulte o que foi feito em cada data e por cada colaborador.</p>
           </div>
+          <button
+            className="secondary-button"
+            type="button"
+            disabled={filteredActivities.length === 0}
+            onClick={handleExportActivities}
+          >
+            Exportar CSV
+          </button>
         </div>
 
         <form className="workspace-form" onSubmit={handleSubmit}>
@@ -414,7 +440,15 @@ export function DailyLogTab({
               </thead>
               <tbody>
                 {filteredActivities.map((activity) => (
-                  <tr key={activity.id}>
+                  <tr
+                    key={activity.id}
+                    id={
+                      highlightedActivityId === activity.id
+                        ? `highlighted-item-${activity.id}`
+                        : undefined
+                    }
+                    className={highlightedActivityId === activity.id ? 'is-highlighted' : undefined}
+                  >
                     <td>
                       <time dateTime={activity.activity_date}>
                         {formatDateBR(activity.activity_date)}
@@ -517,7 +551,15 @@ export function DailyLogTab({
         ) : (
           <ul className="document-list">
             {documents.map((document) => (
-              <li key={document.id}>
+              <li
+                key={document.id}
+                id={
+                  highlightedDocumentId === document.id
+                    ? `highlighted-item-${document.id}`
+                    : undefined
+                }
+                className={highlightedDocumentId === document.id ? 'is-highlighted' : undefined}
+              >
                 <div>
                   <strong>{document.original_name}</strong>
                   <span>

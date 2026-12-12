@@ -178,6 +178,10 @@ export interface DeleteProjectEventInput {
   project_id: number
 }
 
+export interface UpdateProjectEventInput extends ProjectEventInput {
+  id: number
+}
+
 export type CollaboratorTaskStatus = 'pending' | 'in_progress' | 'completed'
 
 export interface CollaboratorTask {
@@ -247,6 +251,13 @@ export interface AttachProjectReferenceDocumentInput {
 export interface DeleteProjectReferenceInput {
   id: number
   project_id: number
+}
+
+export interface UpdateProjectReferenceInput {
+  id: number
+  project_id: number
+  title: string
+  url: string | null
 }
 
 // ─── Bureaucratic Steps ───────────────────────────────────────────────────
@@ -319,6 +330,7 @@ export interface ProjectWorkspaceApi {
     list: (projectId: number) => Promise<ProjectEvent[]>
     create: (input: ProjectEventInput) => Promise<ProjectEvent>
     delete: (input: DeleteProjectEventInput) => Promise<void>
+    update: (input: UpdateProjectEventInput) => Promise<ProjectEvent>
   }
   tasks: {
     list: (projectId: number) => Promise<CollaboratorTask[]>
@@ -331,6 +343,7 @@ export interface ProjectWorkspaceApi {
     addLink: (input: CreateProjectReferenceLinkInput) => Promise<ProjectReference>
     uploadDocument: (input: CreateProjectReferenceDocumentInput) => Promise<ProjectReference | null>
     attachDocument: (input: AttachProjectReferenceDocumentInput) => Promise<ProjectReference>
+    update: (input: UpdateProjectReferenceInput) => Promise<ProjectReference>
     delete: (input: DeleteProjectReferenceInput) => Promise<void>
     open: (referenceId: number) => Promise<void>
   }

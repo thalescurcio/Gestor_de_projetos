@@ -37,7 +37,9 @@ import type {
   UpdateCollaboratorTaskInput,
   UpdateDailyActivityInput,
   UpdateMeetingReportInput,
+  UpdateProjectEventInput,
   UpdateProjectExpenseInput,
+  UpdateProjectReferenceInput,
   UploadProjectDocumentInput
 } from '../../../shared/project-workspace'
 import { sortDailyActivitiesByDate } from '../utils/daily-activity-filter'
@@ -78,10 +80,12 @@ interface UseProjectWorkspaceResult {
   updateExpense: (input: UpdateProjectExpenseInput) => Promise<ProjectExpense>
   deleteExpense: (input: DeleteProjectExpenseInput) => Promise<void>
   createProjectEvent: (input: ProjectEventInput) => Promise<void>
+  updateProjectEvent: (input: UpdateProjectEventInput) => Promise<void>
   deleteProjectEvent: (input: DeleteProjectEventInput) => Promise<void>
   createTask: (input: CollaboratorTaskInput) => Promise<void>
   updateTask: (input: UpdateCollaboratorTaskInput) => Promise<void>
   deleteTask: (input: DeleteCollaboratorTaskInput) => Promise<void>
+  updateReference: (input: UpdateProjectReferenceInput) => Promise<ProjectReference>
   addReferenceLink: (input: CreateProjectReferenceLinkInput) => Promise<ProjectReference>
   attachReferenceDocument: (input: AttachProjectReferenceDocumentInput) => Promise<ProjectReference>
   deleteReference: (input: DeleteProjectReferenceInput) => Promise<void>
@@ -268,15 +272,15 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
   async function createCollaborator(input: CreateCollaboratorInput): Promise<void> {
     setIsSaving(true)
     try {
-      const [updatedTeam, updatedCollaborators] = await Promise.all([
-        window.api.projectWorkspace.team.create({
-          ...input,
-          project_id: projectId
-        }),
-        window.api.collaborators.list()
-      ])
+      const updatedTeam = await window.api.projectWorkspace.team.create({
+        ...input,
+        project_id: projectId
+      })
       setTeam(updatedTeam)
-      setAllCollaborators(updatedCollaborators)
+      const refreshedCollaborators = await window.api.collaborators.list().catch(() => null)
+      if (refreshedCollaborators !== null) {
+        setAllCollaborators(refreshedCollaborators)
+      }
     } finally {
       setIsSaving(false)
     }
@@ -456,6 +460,18 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
     }
   }
 
+  async function updateProjectEvent(input: UpdateProjectEventInput): Promise<void> {
+    setIsSaving(true)
+    try {
+      const event = await window.api.projectWorkspace.events.update(input)
+      setEvents((current) =>
+        sortProjectEvents(current.map((item) => (item.id === event.id ? event : item)))
+      )
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
   async function deleteProjectEvent(input: DeleteProjectEventInput): Promise<void> {
     setIsSaving(true)
     try {
@@ -496,6 +512,12 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
     } finally {
       setIsSaving(false)
     }
+  }
+
+  async function updateReference(input: UpdateProjectReferenceInput): Promise<ProjectReference> {
+    const reference = await window.api.projectWorkspace.references.update(input)
+    setReferences((current) => current.map((item) => (item.id === reference.id ? reference : item)))
+    return reference
   }
 
   async function addReferenceLink(
@@ -593,10 +615,12 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
     updateExpense,
     deleteExpense,
     createProjectEvent,
+    updateProjectEvent,
     deleteProjectEvent,
     createTask,
     updateTask,
     deleteTask,
+    updateReference,
     addReferenceLink,
     attachReferenceDocument,
     deleteReference,

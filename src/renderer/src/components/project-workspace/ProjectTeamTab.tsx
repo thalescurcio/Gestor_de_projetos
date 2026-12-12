@@ -40,6 +40,8 @@ interface ProjectTeamTabProps {
   onUpdateTask: (input: UpdateCollaboratorTaskInput) => Promise<void>
   onDeleteTask: (input: DeleteCollaboratorTaskInput) => Promise<void>
   onRemove: (collaboratorId: number) => Promise<void>
+  initialCollaboratorId?: number | null
+  highlightedTaskId?: number | null
 }
 
 export function ProjectTeamTab({
@@ -59,7 +61,9 @@ export function ProjectTeamTab({
   onCreateTask,
   onUpdateTask,
   onDeleteTask,
-  onRemove
+  onRemove,
+  initialCollaboratorId = null,
+  highlightedTaskId = null
 }: ProjectTeamTabProps): React.JSX.Element {
   const [selectedCollaboratorId, setSelectedCollaboratorId] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -67,7 +71,12 @@ export function ProjectTeamTab({
   const [collaboratorToEdit, setCollaboratorToEdit] = useState<ProjectCollaborator | null>(null)
   const [collaboratorToRemove, setCollaboratorToRemove] = useState<ProjectCollaborator | null>(null)
   const [removeError, setRemoveError] = useState<string | null>(null)
-  const [selectedCollaborator, setSelectedCollaborator] = useState<ProjectCollaborator | null>(null)
+  const [selectedCollaborator, setSelectedCollaborator] = useState<ProjectCollaborator | null>(
+    () =>
+      initialCollaboratorId === null
+        ? null
+        : (team.find((collaborator) => collaborator.id === initialCollaboratorId) ?? null)
+  )
 
   async function handleAssign(): Promise<void> {
     if (selectedCollaboratorId === null) return
@@ -123,6 +132,7 @@ export function ProjectTeamTab({
         onSaveTask={(input) => ('id' in input ? onUpdateTask(input) : onCreateTask(input))}
         onDeleteActivity={onDeleteActivity}
         onDeleteTask={onDeleteTask}
+        highlightedTaskId={highlightedTaskId}
         onBack={() => setSelectedCollaborator(null)}
       />
     )

@@ -3,6 +3,7 @@ import type { ProjectWorkspaceApi } from './project-workspace'
 import type { GenerateProjectReportInput } from './project-report'
 import type { QuotationsApi } from './quotation'
 import type { GlobalSearchResults } from './global-search'
+import type { SettingsApi } from './settings'
 
 export interface Project {
   id: number
@@ -46,4 +47,5 @@ export interface AppApi {
   reports: {
     generate: (input: GenerateProjectReportInput) => Promise<string>
   }
+  settings: SettingsApi
 }

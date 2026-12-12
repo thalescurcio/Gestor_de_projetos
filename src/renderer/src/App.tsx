@@ -1,11 +1,18 @@
-import { useState } from 'react'
-import { ProjectWorkspace, type ProjectWorkspaceTab } from './components/ProjectWorkspace'
+import { useMemo, useState } from 'react'
+import {
+  ProjectWorkspace,
+  type ProjectWorkspaceTab,
+  type WorkspaceDeepLink
+} from './components/ProjectWorkspace'
 import { ProjectFormDialog } from './components/ProjectFormDialog'
 import { DeleteProjectDialog } from './components/DeleteProjectDialog'
 import { ConfirmDialog } from './components/ConfirmDialog'
-import { GlobalSearch } from './components/GlobalSearch'
+import { GlobalSearch, type GlobalSearchNavigation } from './components/GlobalSearch'
+import { ApiSettingsDialog } from './components/ApiSettingsDialog'
 import { useProjects } from './hooks/useProjects'
-import { formatProjectStatus, formatTimestampBR } from './utils/formatters'
+import { formatProjectStatus, formatTimestampBR, getTodayIsoDate } from './utils/formatters'
+import { FilterBar } from './components/FilterBar'
+import { isIsoDateInPeriod, matchesSearchTerm, type PeriodPreset } from './utils/period-filter'
 import type { Project } from '../../shared/project'
 
 function App(): React.JSX.Element {
@@ -20,6 +27,7 @@ function App(): React.JSX.Element {
     deleteProject
   } = useProjects()
   const [isBackingUp, setIsBackingUp] = useState(false)
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [isRestoringBackup, setIsRestoringBackup] = useState(false)
   const [isRestoreConfirmOpen, setIsRestoreConfirmOpen] = useState(false)
   const [deletingProjectId, setDeletingProjectId] = useState<number | null>(null)
@@ -33,6 +41,46 @@ function App(): React.JSX.Element {
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [selectedProject, setSelectedProject] = useState<Project | null>(null)
   const [activeWorkspaceTab, setActiveWorkspaceTab] = useState<ProjectWorkspaceTab>('dashboard')
+  const [projectSearch, setProjectSearch] = useState('')
+  const [projectStatusFilter, setProjectStatusFilter] = useState<'all' | string>('all')
+  const [projectPeriodPreset, setProjectPeriodPreset] = useState<PeriodPreset>('all')
+  const [projectFilterStartDate, setProjectFilterStartDate] = useState('')
+  const [projectFilterEndDate, setProjectFilterEndDate] = useState('')
+
+  const filteredProjects = useMemo(() => {
+    const today = getTodayIsoDate()
+    return projects.filter(
+      (project) =>
+        (projectStatusFilter === 'all' ||
+          formatProjectStatus(project.status) === projectStatusFilter) &&
+        isIsoDateInPeriod(
+          project.created_at.slice(0, 10),
+          projectPeriodPreset,
+          today,
+          projectFilterStartDate,
+          projectFilterEndDate
+        ) &&
+        matchesSearchTerm(projectSearch, project.name, project.description)
+    )
+  }, [
+    projects,
+    projectStatusFilter,
+    projectPeriodPreset,
+    projectFilterStartDate,
+    projectFilterEndDate,
+    projectSearch
+  ])
+
+  const hasActiveProjectFilters =
+    projectStatusFilter !== 'all' || projectPeriodPreset !== 'all' || projectSearch.trim() !== ''
+
+  function clearProjectFilters(): void {
+    setProjectSearch('')
+    setProjectStatusFilter('all')
+    setProjectPeriodPreset('all')
+    setProjectFilterStartDate('')
+    setProjectFilterEndDate('')
+  }
 
   function closeForm(): void {
     setIsFormOpen(false)
@@ -59,9 +107,23 @@ function App(): React.JSX.Element {
     }
   }
 
+  const [deepLink, setDeepLink] = useState<WorkspaceDeepLink | null>(null)
+
   function openProjectWorkspace(project: Project, tab: ProjectWorkspaceTab): void {
     setSelectedProject(project)
     setActiveWorkspaceTab(tab)
+    setDeepLink(null)
+  }
+
+  function handleGlobalSearchNavigate(navigation: GlobalSearchNavigation): void {
+    setSelectedProject(navigation.project)
+    setActiveWorkspaceTab(navigation.tab)
+    setDeepLink({
+      kind: navigation.kind,
+      itemId: navigation.highlightId,
+      collaboratorId: navigation.collaboratorId,
+      eventDate: navigation.eventDate
+    })
   }
 
   async function handleRestoreBackup(): Promise<void> {
@@ -109,12 +171,13 @@ function App(): React.JSX.Element {
 
   return (
     <main className={selectedProject ? 'projects-page projects-page-workspace' : 'projects-page'}>
-      <GlobalSearch onNavigate={openProjectWorkspace} />
+      <GlobalSearch onNavigate={handleGlobalSearchNavigate} />
       {selectedProject ? (
         <ProjectWorkspace
           key={selectedProject.id}
           project={selectedProject}
           activeTab={activeWorkspaceTab}
+          deepLink={deepLink}
           onTabChange={setActiveWorkspaceTab}
           onBack={() => setSelectedProject(null)}
         />
@@ -127,6 +190,14 @@ function App(): React.JSX.Element {
               <p className="page-description">Acompanhe os projetos cadastrados.</p>
             </div>
             <div className="page-header-actions">
+              <button
+                className="secondary-button"
+                type="button"
+                disabled={isBackingUp || isRestoringBackup}
+                onClick={() => setIsSettingsOpen(true)}
+              >
+                Configurações
+              </button>
               <button
                 className="secondary-button"
                 type="button"
@@ -179,6 +250,45 @@ function App(): React.JSX.Element {
               <h2 id="projects-heading">Todos os projetos</h2>
             </div>
 
+            {projects.length > 0 && !isLoading && !error && (
+              <>
+                <FilterBar
+                  idPrefix="project-filter"
+                  periodPreset={projectPeriodPreset}
+                  onPeriodPresetChange={setProjectPeriodPreset}
+                  customStartDate={projectFilterStartDate}
+                  customEndDate={projectFilterEndDate}
+                  onCustomStartDateChange={setProjectFilterStartDate}
+                  onCustomEndDateChange={setProjectFilterEndDate}
+                  search={projectSearch}
+                  onSearchChange={setProjectSearch}
+                  searchLabel="Buscar projeto"
+                  searchPlaceholder="Nome ou descrição"
+                  onClearFilters={hasActiveProjectFilters ? clearProjectFilters : undefined}
+                >
+                  <div className="form-field">
+                    <label htmlFor="project-filter-status">Status</label>
+                    <select
+                      id="project-filter-status"
+                      value={projectStatusFilter}
+                      onChange={(event) => setProjectStatusFilter(event.target.value)}
+                    >
+                      <option value="all">Todos os status</option>
+                      <option value="Ativo">Ativo</option>
+                      <option value="Pausado">Pausado</option>
+                      <option value="Concluído">Concluído</option>
+                    </select>
+                  </div>
+                </FilterBar>
+                {filteredProjects.length > 0 && hasActiveProjectFilters && (
+                  <p className="filter-summary" role="status">
+                    {filteredProjects.length}{' '}
+                    {filteredProjects.length === 1 ? 'projeto' : 'projetos'} no filtro atual
+                  </p>
+                )}
+              </>
+            )}
+
             {isLoading ? (
               <p className="notice" role="status">
                 Carregando projetos...
@@ -201,6 +311,8 @@ function App(): React.JSX.Element {
               </>
             ) : projects.length === 0 ? (
               <p className="notice empty-notice">Nenhum projeto cadastrado</p>
+            ) : filteredProjects.length === 0 ? (
+              <p className="notice empty-notice">Nenhum projeto encontrado neste filtro.</p>
             ) : (
               <div className="table-wrapper">
                 <table>
@@ -217,7 +329,7 @@ function App(): React.JSX.Element {
                     </tr>
                   </thead>
                   <tbody>
-                    {projects.map((project) => (
+                    {filteredProjects.map((project) => (
                       <tr key={project.id}>
                         <th scope="row">{project.name}</th>
                         <td>{project.description || '—'}</td>
@@ -290,6 +402,8 @@ function App(): React.JSX.Element {
                 onClose={() => setProjectToDelete(null)}
               />
             )}
+
+            {isSettingsOpen && <ApiSettingsDialog onClose={() => setIsSettingsOpen(false)} />}
 
             {isRestoreConfirmOpen && (
               <ConfirmDialog

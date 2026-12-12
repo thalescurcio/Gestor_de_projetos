@@ -24,6 +24,8 @@ import type {
 import type { ProjectCollaborator } from '../../../../shared/project-workspace'
 import type { DailyActivityImportSource } from '../../utils/daily-activity-import'
 import { ConfirmDialog } from '../ConfirmDialog'
+import { FilterBar } from '../FilterBar'
+import { matchesSearchTerm } from '../../utils/period-filter'
 import {
   filterDailyActivities,
   summarizeDailyActivities,
@@ -43,6 +45,7 @@ interface CollaboratorProjectAreaProps {
   onSaveTask: (input: CollaboratorTaskInput | UpdateCollaboratorTaskInput) => Promise<void>
   onDeleteActivity: (input: DeleteDailyActivityInput) => Promise<void>
   onDeleteTask: (input: DeleteCollaboratorTaskInput) => Promise<void>
+  highlightedTaskId?: number | null
   onBack: () => void
 }
 
@@ -88,6 +91,7 @@ export function CollaboratorProjectArea({
   onSaveTask,
   onDeleteActivity,
   onDeleteTask,
+  highlightedTaskId = null,
   onBack
 }: CollaboratorProjectAreaProps): React.JSX.Element {
   const [activityDate, setActivityDate] = useState(getTodayIsoDate)
@@ -128,6 +132,8 @@ export function CollaboratorProjectArea({
   const [taskStatus, setTaskStatus] = useState<TaskStatus>('pending')
   const [editingTask, setEditingTask] = useState<CollaboratorTask | null>(null)
   const [taskError, setTaskError] = useState<string | null>(null)
+  const [taskSearch, setTaskSearch] = useState('')
+  const [taskStatusFilter, setTaskStatusFilter] = useState<'all' | TaskStatus>('all')
 
   const collaboratorActivityCount = useMemo(
     () => activities.filter((activity) => activity.collaborator_id === collaborator.id).length,
@@ -182,6 +188,25 @@ export function CollaboratorProjectArea({
         ),
     [collaborator.id, tasks]
   )
+
+  const filteredTasks = useMemo(
+    () =>
+      collaboratorTasks.filter(
+        (task) =>
+          (taskStatusFilter === 'all' || task.status === taskStatusFilter) &&
+          matchesSearchTerm(taskSearch, task.title, task.description)
+      ),
+    [collaboratorTasks, taskStatusFilter, taskSearch]
+  )
+
+  const hasActiveTaskFilters = taskStatusFilter !== 'all' || taskSearch.trim() !== ''
+
+  function clearTaskFilters(): void {
+    setTaskSearch('')
+    setTaskStatusFilter('all')
+  }
+
+  const todayIsoDate = getTodayIsoDate()
 
   const activityImportTotals = useMemo(() => {
     if (!activityImportPreview) return null
@@ -891,18 +916,70 @@ export function CollaboratorProjectArea({
           </form>
         )}
 
+        {collaboratorTasks.length > 0 && (
+          <>
+            <FilterBar
+              idPrefix="collaborator-task-filter"
+              search={taskSearch}
+              onSearchChange={setTaskSearch}
+              searchLabel="Buscar tarefa"
+              searchPlaceholder="Título ou detalhes"
+              onClearFilters={hasActiveTaskFilters ? clearTaskFilters : undefined}
+            >
+              <div className="form-field">
+                <label htmlFor="collaborator-task-filter-status">Status</label>
+                <select
+                  id="collaborator-task-filter-status"
+                  value={taskStatusFilter}
+                  onChange={(event) => {
+                    const value = event.target.value
+                    if (
+                      value === 'all' ||
+                      value === 'pending' ||
+                      value === 'in_progress' ||
+                      value === 'completed'
+                    ) {
+                      setTaskStatusFilter(value)
+                    }
+                  }}
+                >
+                  <option value="all">Todos os status</option>
+                  <option value="pending">Pendente</option>
+                  <option value="in_progress">Em andamento</option>
+                  <option value="completed">Concluída</option>
+                </select>
+              </div>
+            </FilterBar>
+            {filteredTasks.length > 0 && hasActiveTaskFilters && (
+              <p className="filter-summary" role="status">
+                {filteredTasks.length} {filteredTasks.length === 1 ? 'tarefa' : 'tarefas'} no filtro
+                atual
+              </p>
+            )}
+          </>
+        )}
+
         {collaboratorTasks.length === 0 ? (
           <p className="notice empty-notice">Nenhuma tarefa atribuída a este colaborador.</p>
+        ) : filteredTasks.length === 0 ? (
+          <p className="notice empty-notice">Nenhuma tarefa encontrada neste filtro.</p>
         ) : (
           <ul className="collaborator-task-list">
-            {collaboratorTasks.map((task) => (
-              <li key={task.id}>
+            {filteredTasks.map((task) => (
+              <li
+                key={task.id}
+                id={highlightedTaskId === task.id ? `highlighted-item-${task.id}` : undefined}
+                className={highlightedTaskId === task.id ? 'is-highlighted' : undefined}
+              >
                 <div className="collaborator-task-content">
                   <div className="collaborator-task-summary">
                     <strong>{task.title}</strong>
                     <span className={`task-status is-${task.status}`}>
                       {taskStatusLabels[task.status]}
                     </span>
+                    {task.status !== 'completed' && task.due_date < todayIsoDate && (
+                      <span className="task-status is-overdue">Atrasada</span>
+                    )}
                   </div>
                   {task.description && <p>{task.description}</p>}
                   <time dateTime={task.due_date}>Prazo: {formatDateBR(task.due_date)}</time>

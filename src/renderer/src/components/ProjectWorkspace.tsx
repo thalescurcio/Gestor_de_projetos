@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Project } from '../../../shared/project'
 import { useProjectWorkspace } from '../hooks/useProjectWorkspace'
 import { formatProjectStatus } from '../utils/formatters'
@@ -24,11 +24,19 @@ export type ProjectWorkspaceTab =
   | 'bureaucracy'
   | 'quotations'
 
+export interface WorkspaceDeepLink {
+  kind: string
+  itemId: number | null
+  collaboratorId: number | null
+  eventDate: string | null
+}
+
 interface ProjectWorkspaceProps {
   project: Project
   activeTab: ProjectWorkspaceTab
   onTabChange: (tab: ProjectWorkspaceTab) => void
   onBack: () => void
+  deepLink?: WorkspaceDeepLink | null
 }
 
 const tabs: { id: ProjectWorkspaceTab; label: string }[] = [
@@ -47,7 +55,8 @@ export function ProjectWorkspace({
   project,
   activeTab,
   onTabChange,
-  onBack
+  onBack,
+  deepLink = null
 }: ProjectWorkspaceProps): React.JSX.Element {
   const [selectedProductDraft, setSelectedProductDraft] = useState<ProductSearchResult | null>(null)
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([])
@@ -67,6 +76,16 @@ export function ProjectWorkspace({
     onTabChange(nextTab.id)
     tabRefs.current[nextIndex]?.focus()
   }
+
+  useEffect(() => {
+    if (!deepLink?.itemId || workspace.isLoading) return
+    const timeoutId = window.setTimeout(() => {
+      document
+        .getElementById(`highlighted-item-${deepLink.itemId}`)
+        ?.scrollIntoView({ block: 'center' })
+    }, 50)
+    return () => window.clearTimeout(timeoutId)
+  }, [deepLink, activeTab, workspace.isLoading])
 
   function openProductInExpenses(product: ProductSearchResult): void {
     setSelectedProductDraft(product)
@@ -150,10 +169,13 @@ export function ProjectWorkspace({
           )}
           {activeTab === 'dashboard' && (
             <ProjectDashboardTab
-              projectName={project.name}
+              projectId={project.id}
               expenses={workspace.expenses}
               activities={workspace.activities}
               team={workspace.team}
+              tasks={workspace.tasks}
+              events={workspace.events}
+              bureaucraticSteps={workspace.bureaucraticSteps}
             />
           )}
           {activeTab === 'team' && (
@@ -175,6 +197,8 @@ export function ProjectWorkspace({
               onUpdateTask={workspace.updateTask}
               onDeleteTask={workspace.deleteTask}
               onRemove={workspace.removeCollaborator}
+              initialCollaboratorId={deepLink?.collaboratorId ?? null}
+              highlightedTaskId={deepLink?.kind === 'task' ? deepLink.itemId : null}
             />
           )}
           {activeTab === 'meetings' && (
@@ -186,6 +210,7 @@ export function ProjectWorkspace({
                 'id' in input ? workspace.updateMeeting(input) : workspace.createMeeting(input)
               }
               onDelete={workspace.deleteMeeting}
+              highlightedItemId={deepLink?.kind === 'meeting' ? deepLink.itemId : null}
             />
           )}
           {activeTab === 'agenda' && (
@@ -194,7 +219,10 @@ export function ProjectWorkspace({
               events={workspace.events}
               isSaving={workspace.isSaving}
               onCreate={workspace.createProjectEvent}
+              onUpdate={workspace.updateProjectEvent}
               onDelete={workspace.deleteProjectEvent}
+              initialSelectedDate={deepLink?.kind === 'event' ? deepLink.eventDate : null}
+              highlightedItemId={deepLink?.kind === 'event' ? deepLink.itemId : null}
             />
           )}
           {activeTab === 'daily-log' && (
@@ -212,6 +240,8 @@ export function ProjectWorkspace({
               onUploadDocument={workspace.uploadDocument}
               onOpenDocument={workspace.openDocument}
               onDeleteDocument={workspace.deleteDocument}
+              highlightedActivityId={deepLink?.kind === 'activity' ? deepLink.itemId : null}
+              highlightedDocumentId={deepLink?.kind === 'document' ? deepLink.itemId : null}
             />
           )}
           <div hidden={activeTab !== 'expenses'}>
@@ -233,6 +263,7 @@ export function ProjectWorkspace({
                 'id' in input ? workspace.updateExpense(input) : workspace.createExpense(input)
               }
               onDeleteExpense={workspace.deleteExpense}
+              highlightedExpenseId={deepLink?.kind === 'expense' ? deepLink.itemId : null}
             />
           </div>
           {activeTab === 'documents' && (
@@ -241,7 +272,9 @@ export function ProjectWorkspace({
               references={workspace.references}
               onAttachDocument={workspace.attachReferenceDocument}
               onAddLink={workspace.addReferenceLink}
+              onUpdate={workspace.updateReference}
               onDelete={workspace.deleteReference}
+              highlightedItemId={deepLink?.kind === 'reference' ? deepLink.itemId : null}
               onOpen={workspace.openReference}
             />
           )}
@@ -253,10 +286,15 @@ export function ProjectWorkspace({
               onCreate={workspace.createBureaucraticStep}
               onUpdate={workspace.updateBureaucraticStep}
               onDelete={workspace.deleteBureaucraticStep}
+              highlightedItemId={deepLink?.kind === 'bureaucraticStep' ? deepLink.itemId : null}
             />
           )}
           {activeTab === 'quotations' && (
-            <PartQuotationsTab projectId={project.id} onProductSelected={openProductInExpenses} />
+            <PartQuotationsTab
+              projectId={project.id}
+              onProductSelected={openProductInExpenses}
+              highlightedItemId={deepLink?.kind === 'quotation' ? deepLink.itemId : null}
+            />
           )}
         </div>
       )}

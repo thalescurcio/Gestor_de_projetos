@@ -4,8 +4,30 @@ import type { Project } from '../../../shared/project'
 import { getErrorMessage } from '../utils/formatters'
 import type { ProjectWorkspaceTab } from './ProjectWorkspace'
 
+export type GlobalSearchKind =
+  | 'project'
+  | 'document'
+  | 'expense'
+  | 'bureaucraticStep'
+  | 'meeting'
+  | 'activity'
+  | 'collaborator'
+  | 'task'
+  | 'event'
+  | 'quotation'
+  | 'reference'
+
+export interface GlobalSearchNavigation {
+  project: Project
+  tab: ProjectWorkspaceTab
+  kind: GlobalSearchKind
+  highlightId: number | null
+  collaboratorId: number | null
+  eventDate: string | null
+}
+
 interface GlobalSearchProps {
-  onNavigate: (project: Project, tab: ProjectWorkspaceTab) => void
+  onNavigate: (navigation: GlobalSearchNavigation) => void
 }
 
 interface SearchOption {
@@ -14,6 +36,10 @@ interface SearchOption {
   subtitle: string
   project: Project
   tab: ProjectWorkspaceTab
+  kind: GlobalSearchKind
+  highlightId: number | null
+  collaboratorId: number | null
+  eventDate: string | null
   optionIndex: number
   domId: string
 }
@@ -66,9 +92,13 @@ export function GlobalSearch({ onNavigate }: GlobalSearchProps): React.JSX.Eleme
       items: Array<{
         id: number
         title: string
-        subtitle?: string
+        subtitle?: string | null
         project: Project
         tab: ProjectWorkspaceTab
+        kind: GlobalSearchKind
+        highlightId?: number | null
+        collaboratorId?: number | null
+        eventDate?: string | null
       }>,
       category: string
     ): SearchOption[] =>
@@ -80,6 +110,10 @@ export function GlobalSearch({ onNavigate }: GlobalSearchProps): React.JSX.Eleme
           subtitle: item.subtitle ?? item.project.name,
           project: item.project,
           tab: item.tab,
+          kind: item.kind,
+          highlightId: item.highlightId ?? null,
+          collaboratorId: item.collaboratorId ?? null,
+          eventDate: item.eventDate ?? null,
           optionIndex,
           domId: `global-search-option-${optionIndex}`
         }
@@ -90,33 +124,107 @@ export function GlobalSearch({ onNavigate }: GlobalSearchProps): React.JSX.Eleme
       title: project.name,
       subtitle: project.description || 'Abrir resumo do projeto',
       project,
-      tab: 'dashboard' as const
+      tab: 'dashboard' as const,
+      kind: 'project' as const
     }))
+
+    const matchOptions = (
+      matches: GlobalSearchMatch[],
+      tab: ProjectWorkspaceTab,
+      kind: GlobalSearchKind,
+      highlight: boolean
+    ): Array<
+      GlobalSearchMatch & {
+        tab: ProjectWorkspaceTab
+        kind: GlobalSearchKind
+        highlightId: number | null
+      }
+    > =>
+      matches.map((match) => ({
+        ...match,
+        tab,
+        kind,
+        highlightId: highlight ? match.id : null
+      }))
 
     return [
       { label: 'Projetos', options: createOptions(projectOptions, 'project') },
       {
         label: 'Documentos',
         options: createOptions(
-          results.documents.map((match: GlobalSearchMatch) => ({
-            ...match,
-            tab: 'daily-log'
-          })),
+          matchOptions(results.documents, 'daily-log', 'document', true),
           'document'
         )
       },
       {
         label: 'Despesas',
         options: createOptions(
-          results.expenses.map((match) => ({ ...match, tab: 'expenses' })),
+          matchOptions(results.expenses, 'expenses', 'expense', true),
           'expense'
         )
       },
       {
         label: 'Checklist burocrático',
         options: createOptions(
-          results.bureaucraticSteps.map((match) => ({ ...match, tab: 'bureaucracy' })),
+          matchOptions(results.bureaucraticSteps, 'bureaucracy', 'bureaucraticStep', true),
           'bureaucratic-step'
+        )
+      },
+      {
+        label: 'Reuniões',
+        options: createOptions(
+          matchOptions(results.meetings, 'meetings', 'meeting', true),
+          'meeting'
+        )
+      },
+      {
+        label: 'Atividades',
+        options: createOptions(
+          matchOptions(results.activities, 'daily-log', 'activity', true),
+          'activity'
+        )
+      },
+      {
+        label: 'Colaboradores',
+        options: createOptions(
+          results.collaborators.map((match) => ({
+            ...match,
+            tab: 'team' as const,
+            kind: 'collaborator' as const,
+            highlightId: null,
+            collaboratorId: match.collaboratorId ?? match.id
+          })),
+          'collaborator'
+        )
+      },
+      {
+        label: 'Tarefas',
+        options: createOptions(
+          results.tasks.map((match) => ({
+            ...match,
+            tab: 'team' as const,
+            kind: 'task' as const,
+            highlightId: match.id
+          })),
+          'task'
+        )
+      },
+      {
+        label: 'Agenda',
+        options: createOptions(matchOptions(results.events, 'agenda', 'event', true), 'event')
+      },
+      {
+        label: 'Cotações',
+        options: createOptions(
+          matchOptions(results.quotations, 'quotations', 'quotation', true),
+          'quotation'
+        )
+      },
+      {
+        label: 'Links e referências',
+        options: createOptions(
+          matchOptions(results.references, 'documents', 'reference', true),
+          'reference'
         )
       }
     ].filter((group) => group.options.length > 0)
@@ -128,7 +236,14 @@ export function GlobalSearch({ onNavigate }: GlobalSearchProps): React.JSX.Eleme
   const activeOption = options[activeOptionIndex]
 
   function handleSelect(option: SearchOption): void {
-    onNavigate(option.project, option.tab)
+    onNavigate({
+      project: option.project,
+      tab: option.tab,
+      kind: option.kind,
+      highlightId: option.highlightId,
+      collaboratorId: option.collaboratorId,
+      eventDate: option.eventDate
+    })
     setQuery('')
     setResults(null)
     setIsSearching(false)
@@ -179,7 +294,7 @@ export function GlobalSearch({ onNavigate }: GlobalSearchProps): React.JSX.Eleme
         <input
           type="search"
           value={query}
-          placeholder="Buscar projetos, documentos, despesas..."
+          placeholder="Buscar em tudo: projetos, atividades, despesas, eventos..."
           maxLength={100}
           autoComplete="off"
           role="combobox"

@@ -3,7 +3,8 @@ import type {
   DeleteProjectEventInput,
   ProjectEvent,
   ProjectEventInput,
-  ProjectEventType
+  ProjectEventType,
+  UpdateProjectEventInput
 } from '../../../../shared/project-workspace'
 import {
   formatDateBR,
@@ -18,7 +19,10 @@ interface ProjectAgendaTabProps {
   events: ProjectEvent[]
   isSaving: boolean
   onCreate: (input: ProjectEventInput) => Promise<void>
+  onUpdate: (input: UpdateProjectEventInput) => Promise<void>
   onDelete: (input: DeleteProjectEventInput) => Promise<void>
+  initialSelectedDate?: string | null
+  highlightedItemId?: number | null
 }
 
 function getEventTypeLabel(type: ProjectEventType): string {
@@ -39,14 +43,18 @@ export function ProjectAgendaTab({
   events,
   isSaving,
   onCreate,
-  onDelete
+  onUpdate,
+  onDelete,
+  initialSelectedDate = null,
+  highlightedItemId = null
 }: ProjectAgendaTabProps): React.JSX.Element {
-  const [selectedDate, setSelectedDate] = useState(getTodayIsoDate)
+  const [selectedDate, setSelectedDate] = useState(initialSelectedDate ?? getTodayIsoDate)
   const [currentMonth, setCurrentMonth] = useState(() => {
-    const today = new Date()
-    return new Date(today.getFullYear(), today.getMonth(), 1)
+    const baseDate = initialSelectedDate ? new Date(`${initialSelectedDate}T00:00:00`) : new Date()
+    return new Date(baseDate.getFullYear(), baseDate.getMonth(), 1)
   })
   const [isFormOpen, setIsFormOpen] = useState(false)
+  const [editingEvent, setEditingEvent] = useState<ProjectEvent | null>(null)
   const [eventTitle, setEventTitle] = useState('')
   const [eventDescription, setEventDescription] = useState('')
   const [eventDate, setEventDate] = useState(selectedDate)
@@ -80,13 +88,20 @@ export function ProjectAgendaTab({
     selectDate(nextDate)
   }
 
-  const isFormDirty = eventTitle.trim() !== '' || eventDescription.trim() !== ''
+  const isFormDirty = editingEvent
+    ? eventTitle !== editingEvent.title ||
+      eventDescription !== editingEvent.description ||
+      eventDate !== editingEvent.event_date ||
+      eventTime !== editingEvent.event_time ||
+      eventType !== editingEvent.event_type
+    : eventTitle.trim() !== '' || eventDescription.trim() !== ''
 
   function handleCancelForm(): void {
     if (isFormDirty) {
       setIsDiscardConfirmOpen(true)
     } else {
       setIsFormOpen(false)
+      setEditingEvent(null)
       setError(null)
     }
   }
@@ -118,6 +133,20 @@ export function ProjectAgendaTab({
   const selectedEvents = eventsByDate.get(selectedDate) ?? []
   const today = getTodayIsoDate()
 
+  const upcomingEvents = useMemo(
+    () =>
+      events
+        .filter((event) => event.event_date >= today)
+        .sort(
+          (first, second) =>
+            first.event_date.localeCompare(second.event_date) ||
+            first.event_time.localeCompare(second.event_time) ||
+            first.id - second.id
+        )
+        .slice(0, 5),
+    [events, today]
+  )
+
   function changeMonth(offset: number): void {
     setCurrentMonth((month) => new Date(month.getFullYear(), month.getMonth() + offset, 1))
   }
@@ -133,7 +162,19 @@ export function ProjectAgendaTab({
     }
   }
 
+  function openEditForm(eventItem: ProjectEvent): void {
+    setEditingEvent(eventItem)
+    setEventTitle(eventItem.title)
+    setEventDescription(eventItem.description)
+    setEventDate(eventItem.event_date)
+    setEventTime(eventItem.event_time)
+    setEventType(eventItem.event_type)
+    setError(null)
+    setIsFormOpen(true)
+  }
+
   function openCreateForm(): void {
+    setEditingEvent(null)
     setEventTitle('')
     setEventDescription('')
     setEventDate(selectedDate)
@@ -151,17 +192,23 @@ export function ProjectAgendaTab({
       return
     }
     try {
-      await onCreate({
+      const input = {
         project_id: projectId,
         title: eventTitle.trim(),
         description: eventDescription.trim(),
         event_date: eventDate,
         event_time: eventTime,
         event_type: eventType
-      })
+      }
+      if (editingEvent) {
+        await onUpdate({ ...input, id: editingEvent.id })
+      } else {
+        await onCreate(input)
+      }
       setSelectedDate(eventDate)
       setCurrentMonth(new Date(`${eventDate}T00:00:00`))
       setIsFormOpen(false)
+      setEditingEvent(null)
     } catch (cause) {
       setError(getErrorMessage(cause, 'Não foi possível salvar o evento. Tente novamente.'))
     }
@@ -172,6 +219,10 @@ export function ProjectAgendaTab({
     setDeleteError(null)
     try {
       await onDelete({ id: eventToDelete.id, project_id: projectId })
+      if (editingEvent?.id === eventToDelete.id) {
+        setIsFormOpen(false)
+        setEditingEvent(null)
+      }
       setEventToDelete(null)
     } catch (cause) {
       setDeleteError(getErrorMessage(cause, 'Não foi possível excluir o evento. Tente novamente.'))
@@ -279,6 +330,32 @@ export function ProjectAgendaTab({
             )
           })}
         </div>
+
+        {upcomingEvents.length > 0 && (
+          <div className="agenda-upcoming">
+            <h4>Próximos eventos</h4>
+            <ul className="agenda-upcoming-list">
+              {upcomingEvents.map((event) => (
+                <li key={event.id}>
+                  <button
+                    type="button"
+                    className="agenda-upcoming-item"
+                    aria-label={`Ver eventos de ${formatDateBR(event.event_date)}: ${event.title}`}
+                    onClick={() => selectDate(new Date(`${event.event_date}T00:00:00`))}
+                  >
+                    <span className="agenda-upcoming-date">
+                      {formatDateBR(event.event_date)} · {event.event_time}
+                    </span>
+                    <span className="agenda-upcoming-title">{event.title}</span>
+                    <span className={`agenda-event-type is-${event.event_type}`}>
+                      {getEventTypeLabel(event.event_type)}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </section>
 
       <section className="projects-panel" aria-labelledby="agenda-events-heading">
@@ -296,7 +373,7 @@ export function ProjectAgendaTab({
 
         {isFormOpen && (
           <form className="workspace-form" onSubmit={handleSubmit}>
-            <h4>Novo evento</h4>
+            <h4>{editingEvent ? 'Editar evento' : 'Novo evento'}</h4>
             <div className="workspace-form-grid workspace-form-grid-three">
               <div className="form-field">
                 <label htmlFor="agenda-event-date">Data</label>
@@ -372,7 +449,7 @@ export function ProjectAgendaTab({
                 Cancelar
               </button>
               <button className="primary-button" type="submit" disabled={isSaving}>
-                {isSaving ? 'Salvando...' : 'Salvar evento'}
+                {isSaving ? 'Salvando...' : editingEvent ? 'Salvar alterações' : 'Salvar evento'}
               </button>
             </div>
           </form>
@@ -389,7 +466,13 @@ export function ProjectAgendaTab({
         ) : (
           <div className="agenda-event-list">
             {selectedEvents.map((item) => (
-              <article className="agenda-event" key={item.id}>
+              <article
+                className={
+                  highlightedItemId === item.id ? 'agenda-event is-highlighted' : 'agenda-event'
+                }
+                key={item.id}
+                id={highlightedItemId === item.id ? `highlighted-item-${item.id}` : undefined}
+              >
                 <div className="agenda-event-time">
                   <time dateTime={`${item.event_date}T${item.event_time}`}>{item.event_time}</time>
                   <span className={`agenda-event-type is-${item.event_type}`}>
@@ -400,18 +483,29 @@ export function ProjectAgendaTab({
                   <h4>{item.title}</h4>
                   {item.description && <p>{item.description}</p>}
                 </div>
-                <button
-                  className="secondary-button agenda-delete-button"
-                  type="button"
-                  aria-label={`Excluir evento: ${item.title}`}
-                  disabled={isSaving}
-                  onClick={() => {
-                    setDeleteError(null)
-                    setEventToDelete(item)
-                  }}
-                >
-                  Excluir
-                </button>
+                <div className="table-actions">
+                  <button
+                    className="secondary-button"
+                    type="button"
+                    aria-label={`Editar evento: ${item.title}`}
+                    disabled={isSaving}
+                    onClick={() => openEditForm(item)}
+                  >
+                    Editar
+                  </button>
+                  <button
+                    className="secondary-button agenda-delete-button"
+                    type="button"
+                    aria-label={`Excluir evento: ${item.title}`}
+                    disabled={isSaving}
+                    onClick={() => {
+                      setDeleteError(null)
+                      setEventToDelete(item)
+                    }}
+                  >
+                    Excluir
+                  </button>
+                </div>
               </article>
             ))}
           </div>
@@ -429,6 +523,7 @@ export function ProjectAgendaTab({
           onConfirm={async () => {
             setIsDiscardConfirmOpen(false)
             setIsFormOpen(false)
+            setEditingEvent(null)
             setError(null)
           }}
           onClose={() => setIsDiscardConfirmOpen(false)}

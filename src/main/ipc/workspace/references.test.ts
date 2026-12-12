@@ -196,4 +196,73 @@ describe('project references handlers', () => {
       ) as Promise<unknown>
     ).rejects.toThrow('não foi encontrada')
   })
+
+  it('updates a link title and url', async () => {
+    const created = (await getHandler('references:add-link')(
+      {},
+      {
+        project_id: projectId,
+        title: 'Link antigo',
+        url: 'https://example.com/antigo'
+      }
+    )) as { id: number }
+
+    const updated = getHandler('references:update')(
+      {},
+      {
+        id: created.id,
+        project_id: projectId,
+        title: 'Link novo',
+        url: 'https://example.com/novo'
+      }
+    ) as { title: string; url: string | null }
+
+    expect(updated.title).toBe('Link novo')
+    expect(updated.url).toBe('https://example.com/novo')
+  })
+
+  it('rejects updates with invalid url, empty title or wrong project', async () => {
+    const created = (await getHandler('references:add-link')(
+      {},
+      {
+        project_id: projectId,
+        title: 'Link protegido',
+        url: 'https://example.com/ok'
+      }
+    )) as { id: number }
+
+    expect(() =>
+      getHandler('references:update')(
+        {},
+        {
+          id: created.id,
+          project_id: projectId,
+          title: 'Link',
+          url: 'não-é-url'
+        }
+      )
+    ).toThrow('URL válida')
+    expect(() =>
+      getHandler('references:update')(
+        {},
+        {
+          id: created.id,
+          project_id: projectId,
+          title: '  ',
+          url: 'https://example.com/ok'
+        }
+      )
+    ).toThrow('título')
+    expect(() =>
+      getHandler('references:update')(
+        {},
+        {
+          id: created.id,
+          project_id: projectId + 999,
+          title: 'Link',
+          url: 'https://example.com/ok'
+        }
+      )
+    ).toThrow('não foi encontrado')
+  })
 })

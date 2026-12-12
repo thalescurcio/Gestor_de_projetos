@@ -182,3 +182,49 @@ describe('project-expenses:delete', () => {
     expect(() => handler({}, { id: 1, project_id: -5 })).toThrow()
   })
 })
+
+describe('project-expenses:create validation', () => {
+  let db: Database.Database
+
+  beforeEach(() => {
+    ipcHandlers.clear()
+    db = new Database(':memory:')
+    db.exec(SCHEMA)
+    registerProjectExpenseHandlers(db)
+  })
+
+  afterEach(() => {
+    db.close()
+  })
+
+  function validInput(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+    return {
+      project_id: insertProject(db),
+      expense_date: '2026-01-10',
+      expense_type: 'supply',
+      description: 'Parafusos',
+      justification: 'Fixação',
+      amount: 10.125,
+      third_party_name: null,
+      ...overrides
+    }
+  }
+
+  it('rounds the amount to cents like quotations do', () => {
+    const handler = ipcHandlers.get('project-expenses:create')
+    if (!handler) throw new Error('Handler project-expenses:create não registrado.')
+
+    const created = handler({}, validInput()) as { amount: number }
+    expect(created.amount).toBe(10.13)
+  })
+
+  it('rejects amounts and texts above the limits', () => {
+    const handler = ipcHandlers.get('project-expenses:create')
+    if (!handler) throw new Error('Handler project-expenses:create não registrado.')
+
+    expect(() => handler({}, validInput({ amount: 1000000000 }))).toThrow('excede o limite')
+    expect(() => handler({}, validInput({ description: 'x'.repeat(2001) }))).toThrow(
+      'excede o limite de 2000 caracteres'
+    )
+  })
+})

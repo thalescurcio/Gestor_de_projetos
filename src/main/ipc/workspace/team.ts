@@ -94,7 +94,8 @@ function listProjectCollaborators(
        FROM project_collaborators pc
        JOIN collaborators c ON c.id = pc.collaborator_id
        WHERE pc.project_id = ?
-       ORDER BY c.name COLLATE NOCASE ASC, c.id ASC`
+       ORDER BY c.name COLLATE NOCASE ASC, c.id ASC
+       LIMIT 1000`
     )
     .all(projectId)
     .map((row) => ({ ...row, is_active: row.is_active === 1 }))

@@ -17,7 +17,8 @@ export function registerMeetingReportHandlers(database: Database.Database): void
         `SELECT id, project_id, meeting_date, title, report, created_at, updated_at
          FROM meeting_reports
          WHERE project_id = ?
-         ORDER BY meeting_date DESC, id DESC`
+         ORDER BY meeting_date DESC, id DESC
+         LIMIT 2000`
       )
       .all(validatedProjectId)
   })
@@ -99,6 +100,12 @@ function validateMeetingReportInput(input: MeetingReportInput): MeetingReportInp
   const validatedInput = { ...input, title: input.title.trim(), report: input.report.trim() }
   if (!validatedInput.title) throw new Error('Informe um título para a reunião.')
   if (!validatedInput.report) throw new Error('Informe o conteúdo do relatório.')
+  if (validatedInput.title.length > 200) {
+    throw new Error('O título da reunião excede o limite de 200 caracteres.')
+  }
+  if (validatedInput.report.length > 10000) {
+    throw new Error('O relatório excede o limite de 10000 caracteres.')
+  }
   return validatedInput
 }
 

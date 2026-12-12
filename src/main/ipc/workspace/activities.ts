@@ -250,6 +250,12 @@ function validateDailyActivityImportInput(value: unknown): DailyActivityImportIn
 function validateDailyActivityInput(input: DailyActivityInput): DailyActivityInput {
   const validatedInput = { ...input, description: input.description.trim() }
   if (!validatedInput.description) throw new Error('Descreva o que foi feito nesta data.')
+  if (validatedInput.description.length > 5000) {
+    throw new Error('A descrição da atividade excede o limite de 5000 caracteres.')
+  }
+  if (validatedInput.hours_worked > 744) {
+    throw new Error('As horas trabalhadas excedem o limite permitido.')
+  }
   return validatedInput
 }
 
@@ -279,7 +285,8 @@ function listDailyActivities(database: Database.Database, projectId: number): Da
        FROM daily_activities a
        LEFT JOIN collaborators c ON c.id = a.collaborator_id
        WHERE a.project_id = ?
-       ORDER BY a.activity_date DESC, a.id DESC`
+       ORDER BY a.activity_date DESC, a.id DESC
+       LIMIT 5000`
     )
     .all(projectId)
 }

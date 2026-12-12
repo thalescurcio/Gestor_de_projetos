@@ -12,6 +12,7 @@ import { registerProjectWorkspaceHandlers } from './ipc/project-workspace'
 import { registerProjectsHandlers } from './ipc/projects'
 import { registerQuotationsHandlers } from './ipc/quotations'
 import { registerReportsHandlers } from './ipc/reports'
+import { getEnvFilePath, registerSettingsHandlers } from './ipc/settings'
 import { parseHttpUrl } from './utils/validation'
 
 function createWindow(): void {
@@ -65,10 +66,7 @@ function createWindow(): void {
 // initialization and is ready to create browser windows.
 // Some APIs can only be used after this event occurs.
 app.whenReady().then(() => {
-  const envPath = app.isPackaged
-    ? join(app.getPath('userData'), '.env')
-    : join(app.getAppPath(), '.env')
-  dotenv.config({ path: envPath })
+  dotenv.config({ path: getEnvFilePath() })
 
   // Set app user model id for windows
   electronApp.setAppUserModelId('com.gestorprojetos.app')
@@ -88,7 +86,8 @@ app.whenReady().then(() => {
   registerProjectWorkspaceHandlers(database)
   registerProjectDocumentHandlers(database)
   registerQuotationsHandlers(database)
-  registerReportsHandlers()
+  registerReportsHandlers(database)
+  registerSettingsHandlers()
   app.on('before-quit', () => database.close())
 
   createWindow()

@@ -16,6 +16,9 @@ import renameBureaucraticMigration from './migrations/011_rename_bureaucratic.sq
 import normalizeProjectStatusMigration from './migrations/012_normalize_project_status.sql?raw'
 import projectReferencesMigration from './migrations/013_project_references.sql?raw'
 import restoreProjectsSearchTriggersMigration from './migrations/014_restore_projects_search_triggers.sql?raw'
+import performanceIndexesMigration from './migrations/015_performance_indexes.sql?raw'
+import quotationStatusCheckMigration from './migrations/016_quotation_status_check.sql?raw'
+import globalSearchExpansionMigration from './migrations/017_global_search_expansion.sql?raw'
 import { applyPendingMigrations } from './migrations-runner'
 
 const migrations = [
@@ -31,7 +34,10 @@ const migrations = [
   { name: '011_rename_bureaucratic.sql', sql: renameBureaucraticMigration },
   { name: '012_normalize_project_status.sql', sql: normalizeProjectStatusMigration },
   { name: '013_project_references.sql', sql: projectReferencesMigration },
-  { name: '014_restore_projects_search_triggers.sql', sql: restoreProjectsSearchTriggersMigration }
+  { name: '014_restore_projects_search_triggers.sql', sql: restoreProjectsSearchTriggersMigration },
+  { name: '015_performance_indexes.sql', sql: performanceIndexesMigration },
+  { name: '016_quotation_status_check.sql', sql: quotationStatusCheckMigration },
+  { name: '017_global_search_expansion.sql', sql: globalSearchExpansionMigration }
 ]
 
 export function initializeDatabase(): Database.Database {

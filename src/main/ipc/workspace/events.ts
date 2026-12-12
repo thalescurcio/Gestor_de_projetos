@@ -4,7 +4,8 @@ import type {
   DeleteProjectEventInput,
   ProjectEvent,
   ProjectEventInput,
-  ProjectEventType
+  ProjectEventType,
+  UpdateProjectEventInput
 } from '../../../shared/project-workspace'
 import { assertProjectExists } from '../../db/assertions'
 import { asRecord, isDateString, isPositiveId, requireId } from '../../utils/validation'
@@ -18,7 +19,8 @@ export function registerProjectEventHandlers(database: Database.Database): void 
         `SELECT id, project_id, title, description, event_date, event_time, event_type, created_at
          FROM project_events
          WHERE project_id = ?
-         ORDER BY event_date, event_time, id`
+         ORDER BY event_date, event_time, id
+         LIMIT 2000`
       )
       .all(validatedProjectId)
   })
@@ -53,6 +55,33 @@ export function registerProjectEventHandlers(database: Database.Database): void 
     return getProjectEvent(database, input.project_id, eventId)
   })
 
+  ipcMain.handle('events:update', (_event, value: unknown): ProjectEvent => {
+    if (!isUpdateProjectEventInput(value)) {
+      throw new Error('Os dados do evento são inválidos.')
+    }
+
+    const input = validateProjectEventInput(value)
+    assertProjectExists(database, input.project_id)
+    const result = database
+      .prepare<[string, string, string, string, ProjectEventType, number, number]>(
+        `UPDATE project_events
+         SET title = ?, description = ?, event_date = ?, event_time = ?, event_type = ?
+         WHERE id = ? AND project_id = ?`
+      )
+      .run(
+        input.title,
+        input.description,
+        input.event_date,
+        input.event_time,
+        input.event_type,
+        value.id,
+        input.project_id
+      )
+
+    if (result.changes === 0) throw new Error('O evento não foi encontrado neste projeto.')
+    return getProjectEvent(database, input.project_id, value.id)
+  })
+
   ipcMain.handle('events:delete', (_event, value: unknown): void => {
     if (!isDeleteProjectEventInput(value)) {
       throw new Error('Os dados para excluir o evento são inválidos.')
@@ -81,6 +110,11 @@ function isProjectEventInput(value: unknown): value is ProjectEventInput {
   )
 }
 
+function isUpdateProjectEventInput(value: unknown): value is UpdateProjectEventInput {
+  const input = asRecord(value)
+  return input !== null && isPositiveId(input.id) && isProjectEventInput(value)
+}
+
 function isDeleteProjectEventInput(value: unknown): value is DeleteProjectEventInput {
   const input = asRecord(value)
   return input !== null && isPositiveId(input.id) && isPositiveId(input.project_id)
@@ -93,6 +127,12 @@ function validateProjectEventInput(input: ProjectEventInput): ProjectEventInput 
     description: input.description.trim()
   }
   if (!validatedInput.title) throw new Error('Informe o título do evento.')
+  if (validatedInput.title.length > 200) {
+    throw new Error('O título do evento excede o limite de 200 caracteres.')
+  }
+  if (validatedInput.description.length > 2000) {
+    throw new Error('A descrição do evento excede o limite de 2000 caracteres.')
+  }
   return validatedInput
 }
 

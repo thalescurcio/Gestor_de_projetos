@@ -87,10 +87,10 @@ describe('getActivityPeriodRange', () => {
     })
   })
 
-  it('returns the first day of the month through today for this month', () => {
+  it('returns the full current month for this month', () => {
     expect(getActivityPeriodRange('thisMonth', '2026-12-10')).toEqual({
       startDate: '2026-12-01',
-      endDate: '2026-12-10'
+      endDate: '2026-12-31'
     })
   })
 

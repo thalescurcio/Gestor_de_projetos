@@ -22,7 +22,8 @@ export function registerCollaboratorsHandlers(database: Database.Database): void
       .prepare<[], CollaboratorRow>(
         `SELECT id, name, email, role, default_hourly_rate, is_active
          FROM collaborators
-         ORDER BY name COLLATE NOCASE ASC, id ASC`
+         ORDER BY name COLLATE NOCASE ASC, id ASC
+         LIMIT 1000`
       )
       .all()
       .map(toCollaborator)
@@ -126,6 +127,18 @@ function validateCollaboratorInput(input: CreateCollaboratorInput): CreateCollab
     throw new Error('Informe um e-mail válido para o colaborador.')
   }
   if (!validatedInput.role) throw new Error('Informe a função do colaborador.')
+  if (validatedInput.name.length > 200) {
+    throw new Error('O nome do colaborador excede o limite de 200 caracteres.')
+  }
+  if (validatedInput.email.length > 254) {
+    throw new Error('O e-mail do colaborador excede o limite de 254 caracteres.')
+  }
+  if (validatedInput.role.length > 100) {
+    throw new Error('A função do colaborador excede o limite de 100 caracteres.')
+  }
+  if (validatedInput.default_hourly_rate > 100000) {
+    throw new Error('O valor por hora excede o limite permitido.')
+  }
 
   return validatedInput
 }

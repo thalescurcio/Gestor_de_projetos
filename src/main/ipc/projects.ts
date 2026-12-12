@@ -16,7 +16,8 @@ export function registerProjectsHandlers(database: Database.Database): void {
       .prepare<[], Project>(
         `SELECT id, name, description, status, created_at, updated_at
          FROM projects
-         ORDER BY created_at DESC, id DESC`
+         ORDER BY created_at DESC, id DESC
+         LIMIT 1000`
       )
       .all()
   )
@@ -29,6 +30,12 @@ export function registerProjectsHandlers(database: Database.Database): void {
     const name = input.name.trim()
     if (name.length === 0) {
       throw new Error('Informe o nome do projeto.')
+    }
+    if (name.length > 200) {
+      throw new Error('O nome do projeto excede o limite de 200 caracteres.')
+    }
+    if (input.description.trim().length > 2000) {
+      throw new Error('A descrição do projeto excede o limite de 2000 caracteres.')
     }
 
     const result = database
@@ -66,6 +73,12 @@ export function registerProjectsHandlers(database: Database.Database): void {
     const name = input.name.trim()
     if (name.length === 0) {
       throw new Error('Informe o nome do projeto.')
+    }
+    if (name.length > 200) {
+      throw new Error('O nome do projeto excede o limite de 200 caracteres.')
+    }
+    if (input.description.trim().length > 2000) {
+      throw new Error('A descrição do projeto excede o limite de 2000 caracteres.')
     }
 
     const result = database

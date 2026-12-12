@@ -35,6 +35,8 @@ export interface ShippingOption {
   delivery_days: number | null
 }
 
+export type QuotationStatus = 'quoted' | 'ordered' | 'received'
+
 export interface Quotation {
   id: number
   project_id: number
@@ -45,7 +47,7 @@ export interface Quotation {
   total_cost: number
   delivery_cep: string
   url: string
-  status: string
+  status: QuotationStatus
   created_at: string
 }
 
@@ -64,9 +66,22 @@ export interface DeleteQuotationInput {
   project_id: number
 }
 
+export interface UpdateQuotationInput {
+  id: number
+  project_id: number
+  product_name: string
+  platform: string
+  product_price: number
+  shipping_cost: number
+  delivery_cep: string
+  url: string
+  status: QuotationStatus
+}
+
 export interface QuotationsApi {
   list: (projectId: number) => Promise<Quotation[]>
   create: (input: CreateQuotationInput) => Promise<Quotation>
+  update: (input: UpdateQuotationInput) => Promise<Quotation>
   delete: (input: DeleteQuotationInput) => Promise<void>
   searchProducts: (query: string) => Promise<ProductSearchResult[]>
   lookupMercadoLivreProduct: (url: string) => Promise<ProductSearchResult>

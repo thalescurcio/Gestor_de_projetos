@@ -16,6 +16,7 @@ interface ProjectBureaucracyTabProps {
   onCreate: (input: BureaucraticStepInput) => Promise<BureaucraticStep>
   onUpdate: (input: UpdateBureaucraticStepInput) => Promise<BureaucraticStep>
   onDelete: (input: DeleteBureaucraticStepInput) => Promise<void>
+  highlightedItemId?: number | null
 }
 
 const statusOptions: { value: BureaucraticStepStatus; label: string }[] = [
@@ -45,7 +46,8 @@ export function ProjectBureaucracyTab({
   isSaving,
   onCreate,
   onUpdate,
-  onDelete
+  onDelete,
+  highlightedItemId = null
 }: ProjectBureaucracyTabProps): React.JSX.Element {
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editingStep, setEditingStep] = useState<BureaucraticStep | null>(null)
@@ -334,7 +336,11 @@ export function ProjectBureaucracyTab({
       ) : (
         <ul className="collaborator-task-list bureaucracy-list">
           {visibleSteps.map((step) => (
-            <li key={step.id}>
+            <li
+              key={step.id}
+              id={highlightedItemId === step.id ? `highlighted-item-${step.id}` : undefined}
+              className={highlightedItemId === step.id ? 'is-highlighted' : undefined}
+            >
               <div className="collaborator-task-content">
                 <div className="collaborator-task-summary">
                   <strong>{step.title}</strong>

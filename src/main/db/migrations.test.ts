@@ -26,7 +26,10 @@ const ALL_MIGRATION_NAMES = [
   '011_rename_bureaucratic.sql',
   '012_normalize_project_status.sql',
   '013_project_references.sql',
-  '014_restore_projects_search_triggers.sql'
+  '014_restore_projects_search_triggers.sql',
+  '015_performance_indexes.sql',
+  '016_quotation_status_check.sql',
+  '017_global_search_expansion.sql'
 ]
 
 function buildDatabaseUpTo010(): Database.Database {
@@ -361,6 +364,15 @@ describe('applyPendingMigrations', () => {
         )
         .run(projectId)
       expect(fresh.prepare('SELECT COUNT(*) AS n FROM project_expenses').get()).toEqual({ n: 1 })
+      expect(
+        fresh
+          .prepare("SELECT name FROM sqlite_master WHERE type='index' AND name IN (?, ?, ?)")
+          .all(
+            'idx_project_documents_daily_activity',
+            'idx_project_documents_collaborator',
+            'idx_daily_activities_import_dedup'
+          )
+      ).toHaveLength(3)
       expect(fresh.pragma('foreign_keys', { simple: true })).toBe(1)
     } finally {
       fresh.close()

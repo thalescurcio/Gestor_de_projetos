@@ -1,6 +1,7 @@
 import axios from 'axios'
 import type { ProductSearchResult } from '../../shared/quotation'
 import { asRecord, getNonEmptyString, parseHttpUrl } from '../utils/validation'
+import { stripAxiosCredentials, withTransientRetry } from './http-retry'
 
 export async function searchProducts(query: string): Promise<ProductSearchResult[]> {
   const apiKey = process.env.SERPAPI_KEY?.trim()
@@ -9,17 +10,18 @@ export async function searchProducts(query: string): Promise<ProductSearchResult
   }
 
   try {
-    const response = await axios.get<unknown>('https://serpapi.com/search.json', {
-      params: {
-        engine: 'google_shopping',
-        q: query,
-        gl: 'br',
-        hl: 'pt',
-        api_key: apiKey
-      },
-      timeout: 15000,
-      validateStatus: () => true
-    })
+    const response = await withTransientRetry(() =>
+      axios.get<unknown>('https://serpapi.com/search.json', {
+        params: {
+          engine: 'google_shopping',
+          q: query,
+          gl: 'br',
+          hl: 'pt',
+          api_key: apiKey
+        },
+        timeout: 15000
+      })
+    )
 
     const data = asRecord(response.data)
     const apiError = getNonEmptyString(data?.error)
@@ -57,6 +59,7 @@ export async function searchProducts(query: string): Promise<ProductSearchResult
     return products
   } catch (error) {
     if (error instanceof Error && !axios.isAxiosError(error)) throw error
+    stripAxiosCredentials(error)
     const status = axios.isAxiosError(error) ? error.response?.status : undefined
     const responseData = axios.isAxiosError(error) ? asRecord(error.response?.data) : null
     const apiError = getNonEmptyString(responseData?.error)

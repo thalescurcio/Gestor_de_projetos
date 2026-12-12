@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { formatDateBR, getErrorMessage, getTodayIsoDate } from '../../utils/formatters'
 import type {
   DeleteMeetingReportInput,
@@ -7,6 +7,8 @@ import type {
   UpdateMeetingReportInput
 } from '../../../../shared/project-workspace'
 import { ConfirmDialog } from '../ConfirmDialog'
+import { FilterBar } from '../FilterBar'
+import { isIsoDateInPeriod, matchesSearchTerm, type PeriodPreset } from '../../utils/period-filter'
 
 interface MeetingReportsTabProps {
   reports: MeetingReport[]
@@ -14,6 +16,7 @@ interface MeetingReportsTabProps {
   isSaving: boolean
   onSave: (input: MeetingReportInput | UpdateMeetingReportInput) => Promise<void>
   onDelete: (input: DeleteMeetingReportInput) => Promise<void>
+  highlightedItemId?: number | null
 }
 
 export function MeetingReportsTab({
@@ -21,7 +24,8 @@ export function MeetingReportsTab({
   projectId,
   isSaving,
   onSave,
-  onDelete
+  onDelete,
+  highlightedItemId = null
 }: MeetingReportsTabProps): React.JSX.Element {
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editingReport, setEditingReport] = useState<MeetingReport | null>(null)
@@ -32,6 +36,33 @@ export function MeetingReportsTab({
   const [reportToDelete, setReportToDelete] = useState<MeetingReport | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [isDiscardConfirmOpen, setIsDiscardConfirmOpen] = useState(false)
+  const [meetingSearch, setMeetingSearch] = useState('')
+  const [meetingPeriodPreset, setMeetingPeriodPreset] = useState<PeriodPreset>('all')
+  const [meetingFilterStartDate, setMeetingFilterStartDate] = useState('')
+  const [meetingFilterEndDate, setMeetingFilterEndDate] = useState('')
+
+  const filteredReports = useMemo(() => {
+    const today = getTodayIsoDate()
+    return reports.filter(
+      (item) =>
+        isIsoDateInPeriod(
+          item.meeting_date,
+          meetingPeriodPreset,
+          today,
+          meetingFilterStartDate,
+          meetingFilterEndDate
+        ) && matchesSearchTerm(meetingSearch, item.title, item.report)
+    )
+  }, [reports, meetingPeriodPreset, meetingFilterStartDate, meetingFilterEndDate, meetingSearch])
+
+  const hasActiveMeetingFilters = meetingPeriodPreset !== 'all' || meetingSearch.trim() !== ''
+
+  function clearMeetingFilters(): void {
+    setMeetingSearch('')
+    setMeetingPeriodPreset('all')
+    setMeetingFilterStartDate('')
+    setMeetingFilterEndDate('')
+  }
 
   const isFormDirty = editingReport
     ? meetingDate !== editingReport.meeting_date ||
@@ -187,12 +218,45 @@ export function MeetingReportsTab({
         </form>
       )}
 
+      {reports.length > 0 && (
+        <>
+          <FilterBar
+            idPrefix="meeting-filter"
+            periodPreset={meetingPeriodPreset}
+            onPeriodPresetChange={setMeetingPeriodPreset}
+            customStartDate={meetingFilterStartDate}
+            customEndDate={meetingFilterEndDate}
+            onCustomStartDateChange={setMeetingFilterStartDate}
+            onCustomEndDateChange={setMeetingFilterEndDate}
+            search={meetingSearch}
+            onSearchChange={setMeetingSearch}
+            searchLabel="Buscar reunião"
+            searchPlaceholder="Assunto ou conteúdo do relatório"
+            onClearFilters={hasActiveMeetingFilters ? clearMeetingFilters : undefined}
+          />
+          {filteredReports.length > 0 && (
+            <p className="filter-summary" role="status">
+              {filteredReports.length} {filteredReports.length === 1 ? 'relatório' : 'relatórios'}
+              {hasActiveMeetingFilters ? ' no filtro atual' : ''}
+            </p>
+          )}
+        </>
+      )}
+
       {reports.length === 0 ? (
         <p className="notice empty-notice">Nenhum relatório de reunião cadastrado.</p>
+      ) : filteredReports.length === 0 ? (
+        <p className="notice empty-notice">Nenhum relatório encontrado neste filtro.</p>
       ) : (
         <div className="meeting-report-list">
-          {reports.map((item) => (
-            <article className="meeting-report" key={item.id}>
+          {filteredReports.map((item) => (
+            <article
+              className={
+                highlightedItemId === item.id ? 'meeting-report is-highlighted' : 'meeting-report'
+              }
+              key={item.id}
+              id={highlightedItemId === item.id ? `highlighted-item-${item.id}` : undefined}
+            >
               <div className="meeting-report-heading">
                 <div>
                   <time className="meeting-date" dateTime={item.meeting_date}>

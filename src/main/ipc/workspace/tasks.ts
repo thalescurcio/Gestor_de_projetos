@@ -19,7 +19,8 @@ export function registerCollaboratorTaskHandlers(database: Database.Database): v
                 created_at, updated_at
          FROM collaborator_tasks
          WHERE project_id = ?
-         ORDER BY due_date ASC, id ASC`
+         ORDER BY due_date ASC, id ASC
+         LIMIT 2000`
       )
       .all(validatedProjectId)
   })
@@ -124,6 +125,12 @@ function validateCollaboratorTaskInput(input: CollaboratorTaskInput): Collaborat
     description: input.description.trim()
   }
   if (!validatedInput.title) throw new Error('Informe o que o colaborador deve fazer.')
+  if (validatedInput.title.length > 200) {
+    throw new Error('O título da tarefa excede o limite de 200 caracteres.')
+  }
+  if (validatedInput.description.length > 2000) {
+    throw new Error('Os detalhes da tarefa excedem o limite de 2000 caracteres.')
+  }
   return validatedInput
 }
 

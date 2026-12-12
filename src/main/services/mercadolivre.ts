@@ -7,6 +7,7 @@ import type {
 } from '../../shared/quotation'
 import { normalizeCep } from '../utils/shipping-validation'
 import { asRecord, getNonEmptyString, parseHttpUrl } from '../utils/validation'
+import { stripAxiosCredentials, withTransientRetry } from './http-retry'
 
 const apiBaseUrl = 'https://api.mercadolibre.com'
 
@@ -17,11 +18,22 @@ interface MercadoLivreListing {
   permalink: string | null
 }
 
+const overallDeadlineMs = 45000
+
+function remainingTimeout(deadlineAt: number): number {
+  const remaining = deadlineAt - Date.now()
+  if (remaining <= 1000) {
+    throw new Error('O tempo limite para consultar o Mercado Livre foi excedido. Tente novamente.')
+  }
+  return Math.min(20000, remaining)
+}
+
 export async function searchMercadoLivreProduct(url: string): Promise<ProductSearchResult> {
   const token = getOptionalAccessToken()
+  const deadlineAt = Date.now() + overallDeadlineMs
   const parsedUrl = parseMercadoLivreUrl(url)
-  const itemId = await resolveItemId(parsedUrl, token)
-  const listing = await getListing(itemId, token)
+  const itemId = await resolveItemId(parsedUrl, token, deadlineAt)
+  const listing = await getListing(itemId, token, deadlineAt)
   const permalink = listing.permalink ?? (parsedUrl.productId ? null : parsedUrl.url)
   if (!permalink) {
     throw new Error(
@@ -42,17 +54,20 @@ export async function calculateMercadoLivreShipping(
   input: MercadoLivreShippingRequest
 ): Promise<MercadoLivreShippingQuote> {
   const token = getAccessToken()
-  const itemId = await resolveItemId(parseMercadoLivreUrl(input.url), token)
-  const listing = await getListing(itemId, token)
+  const deadlineAt = Date.now() + overallDeadlineMs
+  const itemId = await resolveItemId(parseMercadoLivreUrl(input.url), token, deadlineAt)
+  const listing = await getListing(itemId, token, deadlineAt)
   const headers = { Authorization: `Bearer ${token}`, Accept: 'application/json' }
 
   let shippingResponse: { data: unknown }
   try {
-    shippingResponse = await axios.get<unknown>(`${apiBaseUrl}/items/${itemId}/shipping_options`, {
-      headers,
-      params: { zip_code: normalizeCep(input.delivery_cep), quantity: 1 },
-      timeout: 20000
-    })
+    shippingResponse = await withTransientRetry(() =>
+      axios.get<unknown>(`${apiBaseUrl}/items/${itemId}/shipping_options`, {
+        headers,
+        params: { zip_code: normalizeCep(input.delivery_cep), quantity: 1 },
+        timeout: remainingTimeout(deadlineAt)
+      })
+    )
   } catch (error) {
     throw toMercadoLivreError(error, 'frete')
   }
@@ -127,7 +142,8 @@ function parseItemId(value: string | null | undefined): string | null {
 
 async function resolveItemId(
   parsedUrl: ParsedMercadoLivreUrl,
-  token: string | null
+  token: string | null,
+  deadlineAt: number
 ): Promise<string> {
   if (parsedUrl.itemId) return parsedUrl.itemId
   if (!parsedUrl.productId) {
@@ -135,7 +151,7 @@ async function resolveItemId(
   }
 
   const product = asRecord(
-    await getApiData(`${apiBaseUrl}/products/${parsedUrl.productId}`, token, 'produto')
+    await getApiData(`${apiBaseUrl}/products/${parsedUrl.productId}`, token, 'produto', deadlineAt)
   )
   const buyBoxWinner = asRecord(product?.buy_box_winner)
   const itemId = parseItemId(
@@ -151,8 +167,14 @@ async function resolveItemId(
   return itemId
 }
 
-async function getListing(itemId: string, token: string | null): Promise<MercadoLivreListing> {
-  const item = asRecord(await getApiData(`${apiBaseUrl}/items/${itemId}`, token, 'anúncio'))
+async function getListing(
+  itemId: string,
+  token: string | null,
+  deadlineAt: number
+): Promise<MercadoLivreListing> {
+  const item = asRecord(
+    await getApiData(`${apiBaseUrl}/items/${itemId}`, token, 'anúncio', deadlineAt)
+  )
   const title = getNonEmptyString(item?.title)
   const price = parseFiniteNumber(item?.price)
   if (!item || !title || price === null || price < 0) {
@@ -173,16 +195,19 @@ async function getListing(itemId: string, token: string | null): Promise<Mercado
 async function getApiData(
   url: string,
   token: string | null,
-  resource: ApiResource
+  resource: ApiResource,
+  deadlineAt: number
 ): Promise<unknown> {
   try {
-    const response = await axios.get<unknown>(url, {
-      headers: {
-        Accept: 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {})
-      },
-      timeout: 20000
-    })
+    const response = await withTransientRetry(() =>
+      axios.get<unknown>(url, {
+        headers: {
+          Accept: 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        timeout: remainingTimeout(deadlineAt)
+      })
+    )
     return response.data
   } catch (error) {
     throw toMercadoLivreError(error, resource, token !== null)
@@ -218,7 +243,7 @@ function toMercadoLivreError(error: unknown, resource: ApiResource, hasAccessTok
                 ? `Não foi possível consultar o ${resource} no Mercado Livre (HTTP ${status}). Tente novamente mais tarde.`
                 : 'Não foi possível conectar ao Mercado Livre. Verifique a conexão e tente novamente.'
 
-  return new Error(message, { cause: error })
+  return new Error(message, { cause: stripAxiosCredentials(error) })
 }
 
 function getMercadoLivrePermalink(value: unknown): string | null {

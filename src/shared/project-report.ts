@@ -7,8 +7,54 @@ export interface ProjectReportExpense {
 export interface ProjectReportActivity {
   activity_date: string
   collaborator_name: string | null
+  description: string
   hours_worked: number
   total_payment: number
+}
+
+export interface ProjectReportTeamMember {
+  collaborator_name: string
+  hours_worked: number
+  total_payment: number
+}
+
+export interface ProjectReportMeeting {
+  meeting_date: string
+  title: string
+  report: string
+}
+
+export interface ProjectReportEvent {
+  event_date: string
+  event_time: string
+  title: string
+  event_type: string
+}
+
+export interface ProjectReportBureaucraticStep {
+  title: string
+  status: string
+  due_date: string | null
+}
+
+export interface ProjectReportQuotation {
+  product_name: string
+  platform: string
+  total_cost: number
+  status: string
+}
+
+export interface ProjectReportTask {
+  collaborator_name: string | null
+  title: string
+  due_date: string
+  status: string
+}
+
+export interface ProjectReportReference {
+  kind: string
+  title: string
+  created_at: string
 }
 
 export interface ProjectReportTotals {
@@ -20,10 +66,16 @@ export interface ProjectReportTotals {
 export interface ProjectReportData {
   expenses: ProjectReportExpense[]
   activities: ProjectReportActivity[]
+  team: ProjectReportTeamMember[]
+  meetings: ProjectReportMeeting[]
+  events: ProjectReportEvent[]
+  bureaucraticSteps: ProjectReportBureaucraticStep[]
+  quotations: ProjectReportQuotation[]
+  tasks: ProjectReportTask[]
+  references: ProjectReportReference[]
   totals: ProjectReportTotals
 }
 
 export interface GenerateProjectReportInput {
-  projectName: string
-  projectData: ProjectReportData
+  project_id: number
 }

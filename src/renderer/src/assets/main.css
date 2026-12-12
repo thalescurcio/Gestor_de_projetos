@@ -935,6 +935,18 @@ tbody td {
   border: 1px solid #bbf7d0;
 }
 
+.task-status.is-overdue {
+  color: var(--danger);
+  background: var(--danger-soft);
+  border: 1px solid #fecaca;
+}
+
+.is-highlighted {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  background-color: var(--accent-soft) !important;
+}
+
 /* ─── Team Controls ──────────────────────────────────────────────────── */
 .inline-assignment {
   display: flex;
@@ -1095,7 +1107,8 @@ tbody td {
   min-width: 180px;
 }
 
-.activity-filter-summary {
+.activity-filter-summary,
+.filter-summary {
   padding: 8px 22px 0;
   color: var(--text-secondary);
   font-size: 12px;
@@ -2063,7 +2076,8 @@ tbody td {
     width: 100%;
   }
 
-  .activity-filter-summary {
+  .activity-filter-summary,
+  .filter-summary {
     padding-right: 16px;
     padding-left: 16px;
   }
@@ -2363,6 +2377,66 @@ tbody td {
 
 .agenda-delete-button {
   flex-shrink: 0;
+}
+
+.agenda-upcoming {
+  display: grid;
+  gap: 10px;
+  padding: 16px 22px 20px;
+  border-top: 1px solid var(--border);
+}
+
+.agenda-upcoming h4 {
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.agenda-upcoming-list {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.agenda-upcoming-item {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--transition-fast),
+    background-color var(--transition-fast);
+}
+
+.agenda-upcoming-item:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-muted);
+}
+
+.agenda-upcoming-date {
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.agenda-upcoming-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 420px) {

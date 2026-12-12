@@ -1,4 +1,5 @@
 import { createWriteStream } from 'node:fs'
+import { unlink } from 'node:fs/promises'
 import { pipeline } from 'node:stream/promises'
 import { app } from 'electron'
 import PDFDocument from 'pdfkit'
@@ -29,7 +30,7 @@ export async function generateProjectReport(
     bufferPages: true,
     info: {
       Title: `Relatório do projeto ${projectName}`,
-      Subject: 'Resumo financeiro e atividades do projeto'
+      Subject: 'Resumo completo do projeto'
     }
   })
   const writePromise = pipeline(document, createWriteStream(filePath))
@@ -42,6 +43,7 @@ export async function generateProjectReport(
   } catch (cause) {
     document.destroy(cause instanceof Error ? cause : new Error(String(cause)))
     await writePromise.catch(() => undefined)
+    await unlink(filePath).catch(() => undefined)
     throw cause
   }
 
@@ -146,21 +148,145 @@ function renderReport(
     y
   )
 
-  const activityWidths = [76, contentWidth - 76 - 86 - 104, 86, 104]
-  drawTable(
+  const activityWidths = [76, 120, contentWidth - 76 - 120 - 86 - 104, 86, 104]
+  y = drawTable(
     document,
     projectName,
     'Atividades',
-    ['Data', 'Colaborador', 'Horas', 'Valor'],
+    ['Data', 'Colaborador', 'Atividade', 'Horas', 'Valor'],
     projectData.activities.map((activity) => [
       formatReportDate(activity.activity_date),
       activity.collaborator_name ?? 'Projeto',
+      activity.description,
       `${hoursFormatter.format(activity.hours_worked)} h`,
       currencyFormatter.format(activity.total_payment)
     ]),
     activityWidths,
     y
   )
+
+  y = drawTable(
+    document,
+    projectName,
+    'Equipe',
+    ['Colaborador', 'Horas', 'Valor'],
+    projectData.team.map((member) => [
+      member.collaborator_name,
+      `${hoursFormatter.format(member.hours_worked)} h`,
+      currencyFormatter.format(member.total_payment)
+    ]),
+    [contentWidth - 86 - 104, 86, 104],
+    y
+  )
+
+  y = drawTable(
+    document,
+    projectName,
+    'Reuniões',
+    ['Data', 'Assunto', 'Relatório'],
+    projectData.meetings.map((meeting) => [
+      formatReportDate(meeting.meeting_date),
+      meeting.title,
+      meeting.report
+    ]),
+    [76, 150, contentWidth - 76 - 150],
+    y
+  )
+
+  y = drawTable(
+    document,
+    projectName,
+    'Tarefas',
+    ['Colaborador', 'Tarefa', 'Prazo', 'Status'],
+    projectData.tasks.map((task) => [
+      task.collaborator_name ?? 'Projeto',
+      task.title,
+      formatReportDate(task.due_date),
+      labelOrValue(taskStatusLabels, task.status)
+    ]),
+    [140, contentWidth - 140 - 76 - 90, 76, 90],
+    y
+  )
+
+  y = drawTable(
+    document,
+    projectName,
+    'Agenda',
+    ['Data', 'Hora', 'Evento', 'Tipo'],
+    projectData.events.map((event) => [
+      formatReportDate(event.event_date),
+      event.event_time,
+      event.title,
+      labelOrValue(eventTypeLabels, event.event_type)
+    ]),
+    [76, 52, contentWidth - 76 - 52 - 90, 90],
+    y
+  )
+
+  y = drawTable(
+    document,
+    projectName,
+    'Etapas burocráticas',
+    ['Etapa', 'Status', 'Prazo'],
+    projectData.bureaucraticSteps.map((step) => [
+      step.title,
+      labelOrValue(taskStatusLabels, step.status),
+      step.due_date ? formatReportDate(step.due_date) : '—'
+    ]),
+    [contentWidth - 110 - 90, 110, 90],
+    y
+  )
+
+  y = drawTable(
+    document,
+    projectName,
+    'Cotações de peças',
+    ['Produto', 'Loja', 'Total', 'Status'],
+    projectData.quotations.map((quotation) => [
+      quotation.product_name,
+      quotation.platform,
+      currencyFormatter.format(quotation.total_cost),
+      labelOrValue(quotationStatusLabels, quotation.status)
+    ]),
+    [contentWidth - 140 - 104 - 84, 140, 104, 84],
+    y
+  )
+
+  drawTable(
+    document,
+    projectName,
+    'Documentos e links',
+    ['Título', 'Tipo', 'Adicionado em'],
+    projectData.references.map((reference) => [
+      reference.title,
+      reference.kind === 'link' ? 'Link' : 'Documento',
+      formatReportDate(reference.created_at.slice(0, 10))
+    ]),
+    [contentWidth - 90 - 90, 90, 90],
+    y
+  )
+}
+
+const taskStatusLabels: Record<string, string> = {
+  pending: 'Pendente',
+  in_progress: 'Em andamento',
+  completed: 'Concluída'
+}
+
+const eventTypeLabels: Record<string, string> = {
+  reuniao: 'Reunião',
+  prazo: 'Prazo',
+  entrega: 'Entrega'
+}
+
+const quotationStatusLabels: Record<string, string> = {
+  quoted: 'Cotada',
+  ordered: 'Pedida',
+  received: 'Recebida'
+}
+
+function labelOrValue(labels: Record<string, string>, value: string): string {
+  return labels[value] ?? value
 }
 
 function drawTable(

@@ -19,7 +19,8 @@ export function registerBureaucraticStepHandlers(database: Database.Database): v
         `SELECT id, project_id, title, description, status, due_date, created_at, updated_at
          FROM bureaucratic_steps
          WHERE project_id = ?
-         ORDER BY created_at DESC, id DESC`
+         ORDER BY created_at DESC, id DESC
+         LIMIT 2000`
       )
       .all(validatedProjectId)
   })
