@@ -121,13 +121,14 @@ export async function deleteProjectAttachmentFolders(
   userDataPath: string
 ): Promise<void> {
   for (const folderName of ['project-documents', 'project-references']) {
+    const folderPath = join(userDataPath, folderName, String(projectId))
     try {
-      await rm(join(userDataPath, folderName, String(projectId)), {
+      await rm(folderPath, {
         recursive: true,
         force: true
       })
-    } catch {
-      // Project record is already deleted — orphaned files are harmless leftovers.
+    } catch (error) {
+      console.error(`Não foi possível remover a pasta de anexos do projeto ${folderPath}:`, error)
     }
   }
 }

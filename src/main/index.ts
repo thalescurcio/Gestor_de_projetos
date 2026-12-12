@@ -1,5 +1,6 @@
 import { app, shell, BrowserWindow } from 'electron'
 import { join } from 'path'
+import { pathToFileURL } from 'node:url'
 import dotenv from 'dotenv'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
@@ -42,13 +43,15 @@ function createWindow(): void {
     return { action: 'deny' }
   })
 
+  const rendererFileUrl = pathToFileURL(join(__dirname, '../renderer/index.html')).href
+
   mainWindow.webContents.on('will-navigate', (event, targetUrl) => {
     const devServerUrl = process.env['ELECTRON_RENDERER_URL']
     const isAllowedDevNavigation =
       is.dev && devServerUrl !== undefined && targetUrl.startsWith(devServerUrl)
-    const isLocalFileNavigation = targetUrl.startsWith('file://')
+    const isExactRendererFile = targetUrl === rendererFileUrl
 
-    if (!isAllowedDevNavigation && !isLocalFileNavigation) {
+    if (!isAllowedDevNavigation && !isExactRendererFile) {
       event.preventDefault()
     }
   })

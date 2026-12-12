@@ -2,9 +2,9 @@ import { ZipArchive } from 'archiver'
 import { app, dialog, ipcMain } from 'electron'
 import Database from 'better-sqlite3'
 import { createWriteStream } from 'node:fs'
-import { copyFile, cp, mkdir, mkdtemp, rename, rm, stat } from 'node:fs/promises'
+import { copyFile, cp, mkdir, mkdtemp, rename, rm, stat, unlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import yauzl from 'yauzl'
 
 const ATTACHMENT_DIRECTORIES = ['project-documents', 'project-references'] as const
@@ -36,10 +36,31 @@ export function registerBackupHandlers(database: Database.Database): void {
 
     if (result.canceled || result.filePaths.length === 0) return false
 
-    await restoreBackupArchive(database, app.getPath('userData'), result.filePaths[0], () => {
-      app.relaunch()
-      app.exit(0)
+    const userDataPath = app.getPath('userData')
+    const zipPath = result.filePaths[0]
+    const safetyDbPath = join(userDataPath, `gestor-before-restore-${getLocalTimestamp()}.db`)
+
+    const confirmation = await dialog.showMessageBox({
+      type: 'warning',
+      buttons: ['Restaurar', 'Cancelar'],
+      defaultId: 1,
+      cancelId: 1,
+      title: 'Restaurar backup',
+      message: `Restaurar o backup "${basename(zipPath)}"?`,
+      detail: `Todos os dados atuais serão substituídos e o aplicativo será reiniciado.\n\nUma cópia dos dados atuais será salva antes em:\n${safetyDbPath}`
     })
+    if (confirmation.response !== 0) return false
+
+    await restoreBackupArchive(
+      database,
+      userDataPath,
+      zipPath,
+      () => {
+        app.relaunch()
+        app.exit(0)
+      },
+      { safetyDbPath }
+    )
     return true
   })
 }
@@ -51,6 +72,7 @@ export async function createBackupArchive(
   destinationPath: string
 ): Promise<void> {
   const tempDir = await mkdtemp(join(tmpdir(), 'gestor-backup-'))
+  let copyStarted = false
 
   try {
     const tempDbPath = join(tempDir, 'gestor.db')
@@ -59,7 +81,13 @@ export async function createBackupArchive(
     // better-sqlite3 backup() yields between pages and safely captures WAL state.
     await database.backup(tempDbPath)
     await writeZipArchive(tempZipPath, tempDbPath, userDataPath)
+    copyStarted = true
     await copyFile(tempZipPath, destinationPath)
+  } catch (error) {
+    if (copyStarted) {
+      await unlink(destinationPath).catch(() => undefined)
+    }
+    throw error
   } finally {
     await rm(tempDir, { recursive: true, force: true })
   }
@@ -153,19 +181,27 @@ async function directoryExists(dirPath: string): Promise<boolean> {
  * and invokes `onRestart` (the app relaunches and reopens the restored data).
  * On failure after the swap starts, the safety copy is put back before restarting.
  */
+export interface RestoreBackupOptions {
+  safetyDbPath?: string
+  maximumEntries?: number
+  maximumBytes?: number
+}
+
 export async function restoreBackupArchive(
   database: Database.Database,
   userDataPath: string,
   zipPath: string,
-  onRestart: () => void
+  onRestart: () => void,
+  options: RestoreBackupOptions = {}
 ): Promise<void> {
   const extractionDir = await mkdtemp(join(tmpdir(), 'gestor-restore-'))
   const timestamp = getLocalTimestamp()
-  const safetyDbPath = join(userDataPath, `gestor-before-restore-${timestamp}.db`)
+  const safetyDbPath =
+    options.safetyDbPath ?? join(userDataPath, `gestor-before-restore-${timestamp}.db`)
   const trashDir = join(userDataPath, `.restore-trash-${timestamp}`)
 
   try {
-    await extractBackupArchive(zipPath, extractionDir)
+    await extractBackupArchive(zipPath, extractionDir, options)
 
     const extractedDbPath = join(extractionDir, 'gestor.db')
     if (!(await fileExists(extractedDbPath))) {
@@ -212,8 +248,8 @@ async function rollbackRestore(
 ): Promise<void> {
   try {
     await copyFile(safetyDbPath, join(userDataPath, 'gestor.db'))
-  } catch {
-    // Best effort — the safety copy remains in userData for manual recovery.
+  } catch (error) {
+    console.error(`Falha ao restaurar a cópia de segurança do banco (${safetyDbPath}):`, error)
   }
   for (const folderName of ATTACHMENT_DIRECTORIES) {
     const currentPath = join(userDataPath, folderName)
@@ -223,19 +259,28 @@ async function rollbackRestore(
       if (await directoryExists(trashedPath)) {
         await rename(trashedPath, currentPath)
       }
-    } catch {
-      // Best effort rollback.
+    } catch (error) {
+      console.error(`Falha ao restaurar a pasta de anexos ${currentPath}:`, error)
     }
   }
   try {
     await rm(trashDir, { recursive: true, force: true })
-  } catch {
-    // Best effort cleanup.
+  } catch (error) {
+    console.error(`Falha ao remover a pasta temporária de restauração ${trashDir}:`, error)
   }
 }
 
+export const defaultMaximumRestoreEntries = 10000
+export const defaultMaximumRestoreBytes = 1000000000
+
 /** Extracts a backup ZIP, accepting only gestor.db and the attachment folders. */
-export async function extractBackupArchive(zipPath: string, destinationDir: string): Promise<void> {
+export async function extractBackupArchive(
+  zipPath: string,
+  destinationDir: string,
+  options: RestoreBackupOptions = {}
+): Promise<void> {
+  const maximumEntries = options.maximumEntries ?? defaultMaximumRestoreEntries
+  const maximumBytes = options.maximumBytes ?? defaultMaximumRestoreBytes
   const zipFile = await new Promise<yauzl.ZipFile>((resolvePromise, rejectPromise) => {
     yauzl.open(zipPath, { lazyEntries: true }, (error, openedZipFile) => {
       if (error) rejectPromise(error)
@@ -246,6 +291,8 @@ export async function extractBackupArchive(zipPath: string, destinationDir: stri
   try {
     await new Promise<void>((resolvePromise, rejectPromise) => {
       let settled = false
+      let entryCount = 0
+      let totalBytes = 0
       const fail = (error: unknown): void => {
         if (settled) return
         settled = true
@@ -262,6 +309,14 @@ export async function extractBackupArchive(zipPath: string, destinationDir: stri
       zipFile.on('entry', (entry: yauzl.Entry) => {
         void (async (): Promise<void> => {
           try {
+            entryCount += 1
+            if (entryCount > maximumEntries) {
+              throw new Error(`O backup excede o limite de ${maximumEntries} entradas.`)
+            }
+            totalBytes += entry.uncompressedSize
+            if (totalBytes > maximumBytes) {
+              throw new Error('O backup excede o limite de tamanho para restauração.')
+            }
             const entryPath = validateBackupEntryPath(entry.fileName)
             if (entryPath === null) {
               zipFile.readEntry()
@@ -324,13 +379,23 @@ function validateRestoredDatabase(dbPath: string): void {
     if (!integrity || integrity.integrity_check !== 'ok') {
       throw new Error('A integridade do banco de dados do backup falhou.')
     }
-    const projectsTable = restoredDatabase
-      .prepare<[], { n: number }>(
-        "SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'projects'"
+    const expectedTables = [
+      'projects',
+      'collaborators',
+      'daily_activities',
+      'project_expenses',
+      'quotations',
+      'bureaucratic_steps',
+      'project_references'
+    ]
+    const placeholders = expectedTables.map(() => '?').join(', ')
+    const foundTables = restoredDatabase
+      .prepare<string[], { n: number }>(
+        `SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name IN (${placeholders})`
       )
-      .get()
-    if (!projectsTable || projectsTable.n === 0) {
-      throw new Error('O banco de dados do backup não contém a tabela de projetos.')
+      .get(...expectedTables)
+    if (!foundTables || foundTables.n !== expectedTables.length) {
+      throw new Error('O banco de dados do backup não contém as tabelas esperadas.')
     }
   } catch (cause) {
     if (cause instanceof Error && cause.message.startsWith('O banco de dados do backup')) {

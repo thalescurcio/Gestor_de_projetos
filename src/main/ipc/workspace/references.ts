@@ -1,6 +1,6 @@
 import { app, dialog, ipcMain, shell } from 'electron'
 import type Database from 'better-sqlite3'
-import { copyFile, mkdir, stat, unlink } from 'node:fs/promises'
+import { copyFile, mkdir, realpath, stat, unlink } from 'node:fs/promises'
 import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type {
@@ -191,23 +191,30 @@ export function registerProjectReferenceHandlers(database: Database.Database): v
 
     if (!ref) throw new Error('A referência não foi encontrada neste projeto.')
 
+    let realFilePath: string | null = null
+    if (ref.kind === 'document' && ref.storage_path) {
+      const userDataPath = app.getPath('userData')
+      realFilePath = await resolveStoredReferencePath(userDataPath, ref.storage_path)
+      if (
+        realFilePath === null &&
+        (await storedReferenceFileExists(userDataPath, ref.storage_path))
+      ) {
+        throw new Error('O caminho do documento não é válido.')
+      }
+    }
+
     database
       .prepare<[number, number]>('DELETE FROM project_references WHERE id = ? AND project_id = ?')
       .run(value.id, value.project_id)
 
-    if (ref.kind === 'document' && ref.storage_path) {
-      const userDataPath = app.getPath('userData')
-      const filePath = resolve(userDataPath, ref.storage_path)
-      const storageRoot = resolve(userDataPath, 'project-references')
-      const rel = relative(storageRoot, filePath)
-      const isSafe = rel !== '' && !isAbsolute(rel) && !rel.startsWith(`..${sep}`) && rel !== '..'
-
-      if (isSafe) {
-        try {
-          await unlink(filePath)
-        } catch {
-          // File already gone — record was deleted, so proceed silently
-        }
+    if (realFilePath !== null) {
+      try {
+        await unlink(realFilePath)
+      } catch (error) {
+        console.error(
+          `Não foi possível remover o arquivo da referência ${ref.storage_path}:`,
+          error
+        )
       }
     }
   })
@@ -237,17 +244,46 @@ export function registerProjectReferenceHandlers(database: Database.Database): v
     if (!ref.storage_path) throw new Error('O caminho do documento não está registrado.')
 
     const userDataPath = app.getPath('userData')
-    const storageRoot = resolve(userDataPath, 'project-references')
-    const filePath = resolve(userDataPath, ref.storage_path)
-    const rel = relative(storageRoot, filePath)
-
-    if (rel === '' || isAbsolute(rel) || rel.startsWith(`..${sep}`) || rel === '..') {
+    const realFilePath = await resolveStoredReferencePath(userDataPath, ref.storage_path)
+    if (realFilePath === null) {
       throw new Error('O caminho salvo para o documento não é válido.')
     }
 
-    const openError = await shell.openPath(filePath)
+    const openError = await shell.openPath(realFilePath)
     if (openError) throw new Error(`Não foi possível abrir o documento: ${openError}`)
   })
+}
+
+async function resolveStoredReferencePath(
+  userDataPath: string,
+  storagePath: string
+): Promise<string | null> {
+  const filePath = resolve(userDataPath, storagePath)
+  const storageRoot = resolve(userDataPath, 'project-references')
+  try {
+    const [realFilePath, realStorageRoot] = await Promise.all([
+      realpath(filePath),
+      realpath(storageRoot)
+    ])
+    const rel = relative(realStorageRoot, realFilePath)
+    if (rel === '' || isAbsolute(rel) || rel.startsWith(`..${sep}`) || rel === '..') {
+      return null
+    }
+    return realFilePath
+  } catch {
+    return null
+  }
+}
+
+async function storedReferenceFileExists(
+  userDataPath: string,
+  storagePath: string
+): Promise<boolean> {
+  try {
+    return (await stat(resolve(userDataPath, storagePath))).isFile()
+  } catch {
+    return false
+  }
 }
 
 async function storeReferenceDocument(
@@ -303,8 +339,11 @@ async function storeReferenceDocument(
   } catch (cause) {
     try {
       await unlink(destinationPath)
-    } catch {
-      // Cleanup best-effort — the original error is reported below.
+    } catch (cleanupError) {
+      console.error(
+        `Falha ao remover a cópia do documento após erro (${destinationPath}):`,
+        cleanupError
+      )
     }
     throw new Error(`Não foi possível registrar o documento: ${getErrorMessage(cause)}`, {
       cause

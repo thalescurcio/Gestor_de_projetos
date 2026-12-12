@@ -17,6 +17,13 @@ const userDataPath = vi.hoisted(() => ({ value: '' }))
 const dialogResult = vi.hoisted(() => ({
   value: { canceled: false, filePath: '' } as { canceled: boolean; filePath?: string }
 }))
+const openDialogResult = vi.hoisted(() => ({
+  value: { canceled: true, filePaths: [] as string[] }
+}))
+const messageBoxResult = vi.hoisted(() => ({ value: { response: 1 } }))
+const lastMessageBoxOptions = vi.hoisted(() => ({
+  value: null as { message?: string; detail?: string } | null
+}))
 const lastSaveDialogOptions = vi.hoisted(() => ({
   value: null as { title?: string; defaultPath?: string } | null
 }))
@@ -28,7 +35,11 @@ vi.mock('electron', () => ({
     }
   },
   app: {
-    getPath: (): string => userDataPath.value
+    getPath: (): string => userDataPath.value,
+    getAppPath: (): string => userDataPath.value,
+    isPackaged: false,
+    relaunch: (): void => undefined,
+    exit: (): void => undefined
   },
   dialog: {
     showSaveDialog: async (options: {
@@ -37,12 +48,22 @@ vi.mock('electron', () => ({
     }): Promise<{ canceled: boolean; filePath?: string }> => {
       lastSaveDialogOptions.value = options
       return dialogResult.value
+    },
+    showOpenDialog: async (): Promise<{ canceled: boolean; filePaths: string[] }> =>
+      openDialogResult.value,
+    showMessageBox: async (options: {
+      message?: string
+      detail?: string
+    }): Promise<{ response: number }> => {
+      lastMessageBoxOptions.value = options
+      return messageBoxResult.value
     }
   }
 }))
 
 import {
   createBackupArchive,
+  extractBackupArchive,
   registerBackupHandlers,
   restoreBackupArchive,
   validateBackupEntryPath
@@ -150,7 +171,15 @@ describe('app:backup-database ZIP handler', () => {
 describe('restoreBackupArchive', () => {
   function createDatabaseAt(filePath: string, projectName: string): Database.Database {
     const database = new Database(filePath)
-    database.exec('CREATE TABLE projects (id INTEGER PRIMARY KEY, name TEXT NOT NULL);')
+    database.exec(`
+      CREATE TABLE projects (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
+      CREATE TABLE collaborators (id INTEGER PRIMARY KEY);
+      CREATE TABLE daily_activities (id INTEGER PRIMARY KEY);
+      CREATE TABLE project_expenses (id INTEGER PRIMARY KEY);
+      CREATE TABLE quotations (id INTEGER PRIMARY KEY);
+      CREATE TABLE bureaucratic_steps (id INTEGER PRIMARY KEY);
+      CREATE TABLE project_references (id INTEGER PRIMARY KEY);
+    `)
     database.prepare('INSERT INTO projects (name) VALUES (?)').run(projectName)
     return database
   }
@@ -232,5 +261,98 @@ describe('restoreBackupArchive', () => {
     expect(() => validateBackupEntryPath('project-documents/../../evil.txt')).toThrow()
     expect(() => validateBackupEntryPath('outra-pasta/arquivo.txt')).toThrow()
     expect(() => validateBackupEntryPath('/absoluto.txt')).toThrow()
+  })
+
+  it('rejects extraction above the configured size limit without touching the current database', async () => {
+    const rootDir = mkdtempSync(join(tmpdir(), 'gestor-restore-limit-'))
+    const targetDatabase = createDatabaseAt(join(rootDir, 'gestor.db'), 'Projeto Atual')
+    try {
+      const sourceDir = join(rootDir, 'source')
+      mkdirSync(sourceDir, { recursive: true })
+      const sourceDatabase = createDatabaseAt(join(sourceDir, 'gestor.db'), 'Projeto do Backup')
+      const zipPath = join(rootDir, 'backup.zip')
+      await createBackupArchive(sourceDatabase, sourceDir, zipPath)
+      sourceDatabase.close()
+
+      await expect(
+        restoreBackupArchive(targetDatabase, rootDir, zipPath, () => undefined, {
+          maximumBytes: 10
+        })
+      ).rejects.toThrow('excede o limite de tamanho')
+
+      const count = targetDatabase
+        .prepare<[], { n: number }>('SELECT COUNT(*) AS n FROM projects')
+        .get()
+      expect(count?.n).toBe(1)
+    } finally {
+      try {
+        targetDatabase.close()
+      } catch {
+        // Already closed by a successful restore swap.
+      }
+      rmSync(rootDir, { recursive: true, force: true })
+    }
+  })
+
+  it('rejects extraction above the configured entry limit', async () => {
+    const rootDir = mkdtempSync(join(tmpdir(), 'gestor-restore-entries-'))
+    try {
+      const sourceDir = join(rootDir, 'source')
+      mkdirSync(join(sourceDir, 'project-documents', '1'), { recursive: true })
+      writeFileSync(join(sourceDir, 'project-documents', '1', 'nota.pdf'), '%PDF-nota')
+      const sourceDatabase = createDatabaseAt(join(sourceDir, 'gestor.db'), 'Projeto do Backup')
+      const zipPath = join(rootDir, 'backup.zip')
+      await createBackupArchive(sourceDatabase, sourceDir, zipPath)
+      sourceDatabase.close()
+
+      const extractionDir = join(rootDir, 'extracted')
+      mkdirSync(extractionDir, { recursive: true })
+      await expect(
+        extractBackupArchive(zipPath, extractionDir, { maximumEntries: 1 })
+      ).rejects.toThrow('excede o limite de 1 entradas')
+    } finally {
+      rmSync(rootDir, { recursive: true, force: true })
+    }
+  })
+
+  it('handler asks for confirmation naming the file and safety copy, and honors cancel', async () => {
+    const rootDir = mkdtempSync(join(tmpdir(), 'gestor-restore-handler-'))
+    try {
+      const sourceDir = join(rootDir, 'source')
+      mkdirSync(sourceDir, { recursive: true })
+      const sourceDatabase = createDatabaseAt(join(sourceDir, 'gestor.db'), 'Projeto do Backup')
+      const zipPath = join(rootDir, 'backup-escolhido.zip')
+      await createBackupArchive(sourceDatabase, sourceDir, zipPath)
+      sourceDatabase.close()
+
+      const targetDir = join(rootDir, 'target')
+      mkdirSync(targetDir, { recursive: true })
+      const targetDatabase = createDatabaseAt(join(targetDir, 'gestor.db'), 'Projeto Atual')
+      userDataPath.value = targetDir
+      ipcHandlers.clear()
+      registerBackupHandlers(targetDatabase)
+
+      openDialogResult.value = { canceled: false, filePaths: [zipPath] }
+      messageBoxResult.value = { response: 1 }
+      lastMessageBoxOptions.value = null
+
+      const handler = ipcHandlers.get('app:restore-database')
+      if (!handler) throw new Error('Handler app:restore-database não registrado.')
+      const result = await handler({})
+
+      expect(result).toBe(false)
+      const messageBoxOptions = lastMessageBoxOptions.value as {
+        message?: string
+        detail?: string
+      } | null
+      expect(messageBoxOptions?.message).toContain('backup-escolhido.zip')
+      expect(messageBoxOptions?.detail).toContain('gestor-before-restore-')
+      expect(
+        targetDatabase.prepare<[], { name: string }>('SELECT name FROM projects').get()?.name
+      ).toBe('Projeto Atual')
+      targetDatabase.close()
+    } finally {
+      rmSync(rootDir, { recursive: true, force: true })
+    }
   })
 })

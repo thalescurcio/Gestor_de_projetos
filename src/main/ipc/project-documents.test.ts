@@ -5,6 +5,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -259,5 +260,30 @@ describe('project documents IPC', () => {
     expect(uploaded).toHaveLength(1)
     expect(uploaded[0]?.collaborator_id).toBe(5)
     expect(uploaded[0]?.daily_activity_id).toBe(Number(activityResult.lastInsertRowid))
+  })
+
+  it('rejects opening a document whose stored file is a symlink escaping storage', async () => {
+    const outsidePath = join(userDataPath, 'segredo-fora-do-storage.txt')
+    writeFileSync(outsidePath, 'segredo')
+    const linkPath = join(userDataPath, 'project-documents', 'link.pdf')
+    try {
+      symlinkSync(outsidePath, linkPath)
+    } catch {
+      // Symlink creation may be unavailable on this host; nothing to assert.
+      return
+    }
+
+    const inserted = database
+      .prepare(
+        `INSERT INTO project_documents
+           (project_id, original_name, storage_path, mime_type, file_size)
+         VALUES (1, 'link.pdf', 'project-documents/link.pdf', 'application/pdf', 7)`
+      )
+      .run()
+    const linkedDocumentId = Number(inserted.lastInsertRowid)
+
+    const openHandler = holder.handlers.get('project-documents:open')
+    if (!openHandler) throw new Error('O handler de abertura não foi registrado.')
+    await expect(openHandler({}, linkedDocumentId)).rejects.toThrow('não é válido')
   })
 })

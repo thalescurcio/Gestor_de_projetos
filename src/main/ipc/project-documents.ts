@@ -1,6 +1,6 @@
 import { app, dialog, ipcMain, shell } from 'electron'
 import type Database from 'better-sqlite3'
-import { copyFile, mkdir, stat, unlink } from 'node:fs/promises'
+import { copyFile, mkdir, realpath, stat, unlink } from 'node:fs/promises'
 import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type {
@@ -133,8 +133,11 @@ export function registerProjectDocumentHandlers(database: Database.Database): vo
             .run(document.id, value.project_id)
           try {
             await unlink(destinationPath)
-          } catch {
-            // Best-effort rollback cleanup of copies already stored.
+          } catch (error) {
+            console.error(
+              `Falha ao remover a cópia do upload após erro (${destinationPath}):`,
+              error
+            )
           }
         }
         throw cause
@@ -197,14 +200,21 @@ export function registerProjectDocumentHandlers(database: Database.Database): vo
       throw new Error('O caminho do documento não é válido.')
     }
 
+    const realFilePath = await resolveStoredDocumentPath(userDataPath, document.storage_path)
+    if (realFilePath === null && (await storedFileExists(filePath))) {
+      throw new Error('O caminho do documento não é válido.')
+    }
+
     database
       .prepare<[number, number]>('DELETE FROM project_documents WHERE id = ? AND project_id = ?')
       .run(input.id as number, input.project_id as number)
 
-    try {
-      await unlink(filePath)
-    } catch {
-      // File already gone — record was deleted, so proceed silently
+    if (realFilePath !== null) {
+      try {
+        await unlink(realFilePath)
+      } catch (error) {
+        console.error(`Não foi possível remover o arquivo do documento ${filePath}:`, error)
+      }
     }
   })
 
@@ -225,23 +235,48 @@ export function registerProjectDocumentHandlers(database: Database.Database): vo
     if (!document) throw new Error('O documento não foi encontrado.')
 
     const userDataPath = app.getPath('userData')
-    const storageRoot = resolve(userDataPath, 'project-documents')
-    const filePath = resolve(userDataPath, document.storage_path)
-    const pathFromStorageRoot = relative(storageRoot, filePath)
-
-    if (
-      pathFromStorageRoot === '' ||
-      isAbsolute(pathFromStorageRoot) ||
-      pathFromStorageRoot.startsWith(`..${sep}`) ||
-      pathFromStorageRoot === '..' ||
-      resolve(filePath) !== filePath
-    ) {
+    const realFilePath = await resolveStoredDocumentPath(userDataPath, document.storage_path)
+    if (realFilePath === null) {
       throw new Error('O caminho salvo para o documento não é válido.')
     }
 
-    const openError = await shell.openPath(filePath)
+    const openError = await shell.openPath(realFilePath)
     if (openError) throw new Error(`Não foi possível abrir o documento: ${openError}`)
   })
+}
+
+async function resolveStoredDocumentPath(
+  userDataPath: string,
+  storagePath: string
+): Promise<string | null> {
+  const filePath = resolve(userDataPath, storagePath)
+  const storageRoot = resolve(userDataPath, 'project-documents')
+  try {
+    const [realFilePath, realStorageRoot] = await Promise.all([
+      realpath(filePath),
+      realpath(storageRoot)
+    ])
+    const pathFromRoot = relative(realStorageRoot, realFilePath)
+    if (
+      pathFromRoot === '' ||
+      isAbsolute(pathFromRoot) ||
+      pathFromRoot.startsWith(`..${sep}`) ||
+      pathFromRoot === '..'
+    ) {
+      return null
+    }
+    return realFilePath
+  } catch {
+    return null
+  }
+}
+
+async function storedFileExists(filePath: string): Promise<boolean> {
+  try {
+    return (await stat(filePath)).isFile()
+  } catch {
+    return false
+  }
 }
 
 function assertDailyActivityBelongsToProject(
