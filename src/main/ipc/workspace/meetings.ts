@@ -6,7 +6,13 @@ import type {
   UpdateMeetingReportInput
 } from '../../../shared/project-workspace'
 import { assertProjectExists } from '../../db/assertions'
-import { asRecord, isDateString, isPositiveId, requireId } from '../../utils/validation'
+import {
+  asRecord,
+  isDateString,
+  isPositiveId,
+  isValidOptionalTimeRange,
+  requireId
+} from '../../utils/validation'
 
 export function registerMeetingReportHandlers(database: Database.Database): void {
   ipcMain.handle('meeting-reports:list', (_event, projectId: unknown): MeetingReport[] => {
@@ -14,7 +20,8 @@ export function registerMeetingReportHandlers(database: Database.Database): void
     assertProjectExists(database, validatedProjectId)
     return database
       .prepare<[number], MeetingReport>(
-        `SELECT id, project_id, meeting_date, title, report, created_at, updated_at
+        `SELECT id, project_id, meeting_date, start_time, end_time, title, report,
+                created_at, updated_at
          FROM meeting_reports
          WHERE project_id = ?
          ORDER BY meeting_date DESC, id DESC
@@ -31,11 +38,18 @@ export function registerMeetingReportHandlers(database: Database.Database): void
     const input = validateMeetingReportInput(value)
     assertProjectExists(database, input.project_id)
     const result = database
-      .prepare<[number, string, string, string]>(
-        `INSERT INTO meeting_reports (project_id, meeting_date, title, report)
-         VALUES (?, ?, ?, ?)`
+      .prepare<[number, string, string | null, string | null, string, string]>(
+        `INSERT INTO meeting_reports (project_id, meeting_date, start_time, end_time, title, report)
+         VALUES (?, ?, ?, ?, ?, ?)`
       )
-      .run(input.project_id, input.meeting_date, input.title, input.report)
+      .run(
+        input.project_id,
+        input.meeting_date,
+        input.start_time,
+        input.end_time,
+        input.title,
+        input.report
+      )
 
     return getMeetingReport(database, input.project_id, Number(result.lastInsertRowid))
   })
@@ -47,12 +61,21 @@ export function registerMeetingReportHandlers(database: Database.Database): void
 
     const input = validateMeetingReportInput(value)
     const result = database
-      .prepare<[string, string, string, number, number]>(
+      .prepare<[string, string | null, string | null, string, string, number, number]>(
         `UPDATE meeting_reports
-         SET meeting_date = ?, title = ?, report = ?, updated_at = CURRENT_TIMESTAMP
+         SET meeting_date = ?, start_time = ?, end_time = ?, title = ?, report = ?,
+             updated_at = CURRENT_TIMESTAMP
          WHERE id = ? AND project_id = ?`
       )
-      .run(input.meeting_date, input.title, input.report, value.id, input.project_id)
+      .run(
+        input.meeting_date,
+        input.start_time,
+        input.end_time,
+        input.title,
+        input.report,
+        value.id,
+        input.project_id
+      )
 
     if (result.changes === 0) throw new Error('O relatório de reunião não foi encontrado.')
     return getMeetingReport(database, input.project_id, value.id)
@@ -86,6 +109,7 @@ function isMeetingReportInput(value: unknown): value is MeetingReportInput {
     record !== null &&
     isPositiveId(record.project_id) &&
     isDateString(record.meeting_date) &&
+    isValidOptionalTimeRange(record.start_time, record.end_time) &&
     typeof record.title === 'string' &&
     typeof record.report === 'string'
   )
@@ -116,7 +140,8 @@ function getMeetingReport(
 ): MeetingReport {
   const report = database
     .prepare<[number, number], MeetingReport>(
-      `SELECT id, project_id, meeting_date, title, report, created_at, updated_at
+      `SELECT id, project_id, meeting_date, start_time, end_time, title, report,
+              created_at, updated_at
        FROM meeting_reports WHERE project_id = ? AND id = ?`
     )
     .get(projectId, reportId)

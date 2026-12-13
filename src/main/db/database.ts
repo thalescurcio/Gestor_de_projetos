@@ -20,6 +20,10 @@ import performanceIndexesMigration from './migrations/015_performance_indexes.sq
 import quotationStatusCheckMigration from './migrations/016_quotation_status_check.sql?raw'
 import globalSearchExpansionMigration from './migrations/017_global_search_expansion.sql?raw'
 import integrityChecksMigration from './migrations/018_integrity_checks.sql?raw'
+import timesDescriptionSubscriptionMigration from './migrations/019_times_description_subscription.sql?raw'
+import correctionRecordsMigration from './migrations/020_correction_records.sql?raw'
+import referenceCategoryMigration from './migrations/021_reference_category.sql?raw'
+import expenseDocumentationTypeMigration from './migrations/022_expense_documentation_type.sql?raw'
 import { applyPendingMigrations } from './migrations-runner'
 
 // Note: there is intentionally no 006 migration — that number was skipped
@@ -41,7 +45,11 @@ const migrations = [
   { name: '015_performance_indexes.sql', sql: performanceIndexesMigration },
   { name: '016_quotation_status_check.sql', sql: quotationStatusCheckMigration },
   { name: '017_global_search_expansion.sql', sql: globalSearchExpansionMigration },
-  { name: '018_integrity_checks.sql', sql: integrityChecksMigration }
+  { name: '018_integrity_checks.sql', sql: integrityChecksMigration },
+  { name: '019_times_description_subscription.sql', sql: timesDescriptionSubscriptionMigration },
+  { name: '020_correction_records.sql', sql: correctionRecordsMigration },
+  { name: '021_reference_category.sql', sql: referenceCategoryMigration },
+  { name: '022_expense_documentation_type.sql', sql: expenseDocumentationTypeMigration }
 ]
 
 export function initializeDatabase(): Database.Database {

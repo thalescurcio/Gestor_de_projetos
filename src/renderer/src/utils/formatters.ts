@@ -27,6 +27,20 @@ export function getTodayIsoDate(): string {
   return formatIsoDate(new Date())
 }
 
+export function parseTimeToMinutes(value: string | null | undefined): number | null {
+  if (!value || !/^\d{2}:\d{2}$/.test(value)) return null
+  const [hours, minutes] = value.split(':').map(Number)
+  if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return null
+  return hours * 60 + minutes
+}
+
+export function getTimeRangeDurationHours(startTime: string, endTime: string): number | null {
+  const start = parseTimeToMinutes(startTime)
+  const end = parseTimeToMinutes(endTime)
+  if (start === null || end === null || end <= start) return null
+  return roundCurrency((end - start) / 60)
+}
+
 export function formatDateBR(value: string): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return value
   const [year, month, day] = value.split('-')

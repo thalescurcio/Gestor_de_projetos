@@ -21,7 +21,7 @@ export function registerProjectExpenseHandlers(database: Database.Database): voi
     return database
       .prepare<[number], ProjectExpense>(
         `SELECT id, project_id, expense_date, expense_type, description,
-                justification, amount, third_party_name, created_at, updated_at
+                justification, amount, third_party_name, service_name, created_at, updated_at
          FROM project_expenses
          WHERE project_id = ?
          ORDER BY expense_date DESC, id DESC
@@ -38,10 +38,11 @@ export function registerProjectExpenseHandlers(database: Database.Database): voi
     const input = validateProjectExpenseInput(value)
     assertProjectExists(database, input.project_id)
     const result = database
-      .prepare<[number, string, string, string, string, number, string | null]>(
+      .prepare<[number, string, string, string, string, number, string | null, string | null]>(
         `INSERT INTO project_expenses
-           (project_id, expense_date, expense_type, description, justification, amount, third_party_name)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`
+           (project_id, expense_date, expense_type, description, justification, amount,
+            third_party_name, service_name)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         input.project_id,
@@ -50,7 +51,8 @@ export function registerProjectExpenseHandlers(database: Database.Database): voi
         input.description,
         input.justification,
         input.amount,
-        input.third_party_name
+        input.third_party_name,
+        input.service_name
       )
 
     return getProjectExpense(database, input.project_id, Number(result.lastInsertRowid))
@@ -63,10 +65,12 @@ export function registerProjectExpenseHandlers(database: Database.Database): voi
 
     const input = validateProjectExpenseInput(value)
     const result = database
-      .prepare<[string, string, string, string, number, string | null, number, number]>(
+      .prepare<
+        [string, string, string, string, number, string | null, string | null, number, number]
+      >(
         `UPDATE project_expenses
          SET expense_date = ?, expense_type = ?, description = ?, justification = ?,
-             amount = ?, third_party_name = ?, updated_at = CURRENT_TIMESTAMP
+             amount = ?, third_party_name = ?, service_name = ?, updated_at = CURRENT_TIMESTAMP
          WHERE id = ? AND project_id = ?`
       )
       .run(
@@ -76,6 +80,7 @@ export function registerProjectExpenseHandlers(database: Database.Database): voi
         input.justification,
         input.amount,
         input.third_party_name,
+        input.service_name,
         value.id,
         input.project_id
       )
@@ -112,13 +117,17 @@ function isProjectExpenseInput(value: unknown): value is ProjectExpenseInput {
     record !== null &&
     isPositiveId(record.project_id) &&
     isDateString(record.expense_date) &&
-    (record.expense_type === 'supply' || record.expense_type === 'third_party') &&
+    (record.expense_type === 'supply' ||
+      record.expense_type === 'third_party' ||
+      record.expense_type === 'subscription' ||
+      record.expense_type === 'documentation') &&
     typeof record.description === 'string' &&
     typeof record.justification === 'string' &&
     typeof record.amount === 'number' &&
     Number.isFinite(record.amount) &&
     record.amount >= 0 &&
-    (record.third_party_name === null || typeof record.third_party_name === 'string')
+    (record.third_party_name === null || typeof record.third_party_name === 'string') &&
+    (record.service_name === null || typeof record.service_name === 'string')
   )
 }
 
@@ -132,7 +141,9 @@ function validateProjectExpenseInput(input: ProjectExpenseInput): ProjectExpense
     ...input,
     description: input.description.trim(),
     justification: input.justification.trim(),
-    third_party_name: input.third_party_name?.trim() || null,
+    third_party_name:
+      input.expense_type === 'third_party' ? input.third_party_name?.trim() || null : null,
+    service_name: input.expense_type === 'subscription' ? input.service_name?.trim() || null : null,
     amount: roundCurrency(input.amount)
   }
   if (!validatedInput.description) throw new Error('Informe a descrição da despesa.')
@@ -146,11 +157,17 @@ function validateProjectExpenseInput(input: ProjectExpenseInput): ProjectExpense
   if (validatedInput.third_party_name !== null && validatedInput.third_party_name.length > 200) {
     throw new Error('O nome do terceiro excede o limite de 200 caracteres.')
   }
+  if (validatedInput.service_name !== null && validatedInput.service_name.length > 200) {
+    throw new Error('O nome do serviço excede o limite de 200 caracteres.')
+  }
   if (validatedInput.amount > 999999999) {
     throw new Error('O valor da despesa excede o limite permitido.')
   }
   if (validatedInput.expense_type === 'third_party' && !validatedInput.third_party_name) {
     throw new Error('Informe o nome do trabalhador ou fornecedor terceiro.')
+  }
+  if (validatedInput.expense_type === 'subscription' && !validatedInput.service_name) {
+    throw new Error('Informe o nome do serviço da assinatura.')
   }
   return validatedInput
 }
@@ -163,7 +180,7 @@ function getProjectExpense(
   const expense = database
     .prepare<[number, number], ProjectExpense>(
       `SELECT id, project_id, expense_date, expense_type, description,
-              justification, amount, third_party_name, created_at, updated_at
+              justification, amount, third_party_name, service_name, created_at, updated_at
        FROM project_expenses WHERE project_id = ? AND id = ?`
     )
     .get(projectId, expenseId)

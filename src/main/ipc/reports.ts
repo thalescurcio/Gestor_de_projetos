@@ -3,6 +3,7 @@ import type Database from 'better-sqlite3'
 import type {
   ProjectReportActivity,
   ProjectReportBureaucraticStep,
+  ProjectReportCorrection,
   ProjectReportData,
   ProjectReportEvent,
   ProjectReportExpense,
@@ -12,6 +13,7 @@ import type {
   ProjectReportTask,
   ProjectReportTeamMember
 } from '../../shared/project-report'
+import { expandExpenseOccurrences } from '../../shared/subscription'
 import { assertProjectExists } from '../db/assertions'
 import { generateProjectReport } from '../services/pdf-generator'
 import { requireId, roundCurrency } from '../utils/validation'
@@ -36,9 +38,12 @@ export function registerReportsHandlers(database: Database.Database): void {
 }
 
 function loadProjectReportData(database: Database.Database, projectId: number): ProjectReportData {
-  const expenses = database
-    .prepare<[number], ProjectReportExpense>(
-      `SELECT expense_date, description, amount
+  const storedExpenses = database
+    .prepare<
+      [number],
+      ProjectReportExpense & { expense_type: string; service_name: string | null }
+    >(
+      `SELECT expense_date, expense_type, service_name, description, amount
        FROM project_expenses
        WHERE project_id = ?
        ORDER BY expense_date ASC, id ASC
@@ -46,10 +51,23 @@ function loadProjectReportData(database: Database.Database, projectId: number): 
     )
     .all(projectId)
 
+  const today = new Date()
+  const throughDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+  const expenses: ProjectReportExpense[] = storedExpenses.flatMap((expense) =>
+    expandExpenseOccurrences(expense, throughDate).map((occurrence) => ({
+      expense_date: occurrence.expense_date,
+      description:
+        expense.expense_type === 'subscription'
+          ? `Assinatura mensal — ${expense.service_name ?? expense.description}`
+          : expense.description,
+      amount: occurrence.amount
+    }))
+  )
+
   const activities = database
     .prepare<[number], ProjectReportActivity>(
-      `SELECT a.activity_date, c.name AS collaborator_name, a.description,
-              a.hours_worked, a.total_payment
+      `SELECT a.activity_date, a.start_time, a.end_time, c.name AS collaborator_name,
+              a.description, a.hours_worked, a.total_payment
        FROM daily_activities a
        LEFT JOIN collaborators c ON c.id = a.collaborator_id
        WHERE a.project_id = ?
@@ -99,7 +117,7 @@ function loadProjectReportData(database: Database.Database, projectId: number): 
 
   const meetings = database
     .prepare<[number], ProjectReportMeeting>(
-      `SELECT meeting_date, title, report
+      `SELECT meeting_date, start_time, end_time, title, report
        FROM meeting_reports
        WHERE project_id = ?
        ORDER BY meeting_date ASC, id ASC
@@ -150,10 +168,20 @@ function loadProjectReportData(database: Database.Database, projectId: number): 
 
   const references = database
     .prepare<[number], ProjectReportReference>(
-      `SELECT kind, title, created_at
+      `SELECT kind, category, title, description, created_at
        FROM project_references
        WHERE project_id = ?
        ORDER BY created_at ASC, id ASC
+       LIMIT 2000`
+    )
+    .all(projectId)
+
+  const corrections = database
+    .prepare<[number], ProjectReportCorrection>(
+      `SELECT correction_date, correction_time, stage, title, description
+       FROM correction_records
+       WHERE project_id = ?
+       ORDER BY correction_date ASC, correction_time ASC, id ASC
        LIMIT 2000`
     )
     .all(projectId)
@@ -175,6 +203,7 @@ function loadProjectReportData(database: Database.Database, projectId: number): 
     quotations,
     tasks,
     references,
+    corrections,
     totals: {
       totalInvestment: roundCurrency(totalExpenses + laborCost),
       totalExpenses,

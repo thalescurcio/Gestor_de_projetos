@@ -43,6 +43,8 @@ const SCHEMA = `
     project_id   INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     kind         TEXT NOT NULL CHECK (kind IN ('document', 'link')),
     title        TEXT NOT NULL,
+    category     TEXT NOT NULL DEFAULT 'desenvolvimento',
+    description  TEXT NOT NULL DEFAULT '',
     url          TEXT,
     storage_path TEXT,
     original_name TEXT,
@@ -264,5 +266,108 @@ describe('project references handlers', () => {
         }
       )
     ).toThrow('não foi encontrado')
+  })
+
+  it('stores and updates a description for links', async () => {
+    const created = (await getHandler('references:add-link')(
+      {},
+      {
+        project_id: projectId,
+        title: 'Portaria INPI',
+        description: 'Petição de restauração do depósito',
+        url: 'https://example.com/portaria'
+      }
+    )) as { id: number; description: string }
+
+    expect(created.description).toBe('Petição de restauração do depósito')
+
+    const updated = getHandler('references:update')(
+      {},
+      {
+        id: created.id,
+        project_id: projectId,
+        title: 'Portaria INPI',
+        description: 'Descrição atualizada do documento',
+        url: 'https://example.com/portaria'
+      }
+    ) as { description: string }
+    expect(updated.description).toBe('Descrição atualizada do documento')
+  })
+
+  it('stores a description when attaching a document and rejects overlong descriptions', async () => {
+    const sourcePath = join(tempDir, 'peticao.pdf')
+    writeFileSync(sourcePath, '%PDF-conteudo-de-teste')
+
+    const created = (await getHandler('references:attach-document')(
+      {},
+      {
+        project_id: projectId,
+        title: 'Petição INPI',
+        description: 'Petição de restauração BR 10 2022 026425 2',
+        source_path: sourcePath
+      }
+    )) as { description: string }
+    expect(created.description).toBe('Petição de restauração BR 10 2022 026425 2')
+
+    expect(() =>
+      getHandler('references:add-link')(
+        {},
+        {
+          project_id: projectId,
+          title: 'X',
+          description: 'x'.repeat(2001),
+          url: 'https://example.com/x'
+        }
+      )
+    ).toThrow('2000 caracteres')
+  })
+
+  it('stores, updates and validates the document category', async () => {
+    const created = (await getHandler('references:add-link')(
+      {},
+      {
+        project_id: projectId,
+        category: 'burocratico',
+        title: 'Petição INPI',
+        description: 'Documentação burocrática do depósito',
+        url: 'https://example.com/peticao'
+      }
+    )) as { id: number; category: string }
+    expect(created.category).toBe('burocratico')
+
+    const updated = getHandler('references:update')(
+      {},
+      {
+        id: created.id,
+        project_id: projectId,
+        category: 'design',
+        title: 'Petição INPI',
+        description: 'Reclassificado pelo listbox de categoria',
+        url: 'https://example.com/peticao'
+      }
+    ) as { category: string }
+    expect(updated.category).toBe('design')
+
+    expect(() =>
+      getHandler('references:add-link')(
+        {},
+        {
+          project_id: projectId,
+          category: 'outra',
+          title: 'Inválido',
+          url: 'https://example.com/x'
+        }
+      )
+    ).toThrow('inválidos')
+
+    const withoutCategory = (await getHandler('references:add-link')(
+      {},
+      {
+        project_id: projectId,
+        title: 'Sem categoria informada',
+        url: 'https://example.com/sem-categoria'
+      }
+    )) as { category: string }
+    expect(withoutCategory.category).toBe('desenvolvimento')
   })
 })

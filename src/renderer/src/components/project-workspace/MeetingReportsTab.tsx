@@ -1,5 +1,11 @@
 import { useMemo, useState } from 'react'
-import { formatDateBR, getErrorMessage, getTodayIsoDate } from '../../utils/formatters'
+import {
+  formatDateBR,
+  formatHoursWorked,
+  getErrorMessage,
+  getTimeRangeDurationHours,
+  getTodayIsoDate
+} from '../../utils/formatters'
 import type {
   DeleteMeetingReportInput,
   MeetingReport,
@@ -30,6 +36,8 @@ export function MeetingReportsTab({
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editingReport, setEditingReport] = useState<MeetingReport | null>(null)
   const [meetingDate, setMeetingDate] = useState(getTodayIsoDate)
+  const [startTime, setStartTime] = useState('')
+  const [endTime, setEndTime] = useState('')
   const [title, setTitle] = useState('')
   const [report, setReport] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -51,7 +59,8 @@ export function MeetingReportsTab({
           today,
           meetingFilterStartDate,
           meetingFilterEndDate
-        ) && matchesSearchTerm(meetingSearch, item.title, item.report)
+        ) &&
+        matchesSearchTerm(meetingSearch, item.title, item.report, item.start_time, item.end_time)
     )
   }, [reports, meetingPeriodPreset, meetingFilterStartDate, meetingFilterEndDate, meetingSearch])
 
@@ -66,9 +75,11 @@ export function MeetingReportsTab({
 
   const isFormDirty = editingReport
     ? meetingDate !== editingReport.meeting_date ||
+      startTime !== (editingReport.start_time ?? '') ||
+      endTime !== (editingReport.end_time ?? '') ||
       title !== editingReport.title ||
       report !== editingReport.report
-    : title.trim() !== '' || report.trim() !== ''
+    : title.trim() !== '' || report.trim() !== '' || startTime !== '' || endTime !== ''
 
   function closeForm(): void {
     setIsFormOpen(false)
@@ -87,6 +98,8 @@ export function MeetingReportsTab({
   function openCreateForm(): void {
     setEditingReport(null)
     setMeetingDate(getTodayIsoDate())
+    setStartTime('')
+    setEndTime('')
     setTitle('')
     setReport('')
     setError(null)
@@ -96,6 +109,8 @@ export function MeetingReportsTab({
   function openEditForm(item: MeetingReport): void {
     setEditingReport(item)
     setMeetingDate(item.meeting_date)
+    setStartTime(item.start_time ?? '')
+    setEndTime(item.end_time ?? '')
     setTitle(item.title)
     setReport(item.report)
     setError(null)
@@ -114,11 +129,21 @@ export function MeetingReportsTab({
       setError('Informe o conteúdo do relatório.')
       return
     }
+    if ((startTime === '') !== (endTime === '')) {
+      setError('Informe o horário de início e de término da reunião, ou deixe ambos vazios.')
+      return
+    }
+    if (startTime && endTime && getTimeRangeDurationHours(startTime, endTime) === null) {
+      setError('O horário de término deve ser posterior ao horário de início.')
+      return
+    }
 
     try {
       const input = {
         project_id: projectId,
         meeting_date: meetingDate,
+        start_time: startTime || null,
+        end_time: endTime || null,
         title: title.trim(),
         report: report.trim()
       }
@@ -182,6 +207,28 @@ export function MeetingReportsTab({
                 value={title}
                 onChange={(event) => setTitle(event.target.value)}
                 required
+                disabled={isSaving}
+              />
+            </div>
+            <div className="form-field">
+              <label htmlFor="meeting-start-time">Horário de início</label>
+              <input
+                id="meeting-start-time"
+                type="time"
+                step="60"
+                value={startTime}
+                onChange={(event) => setStartTime(event.target.value)}
+                disabled={isSaving}
+              />
+            </div>
+            <div className="form-field">
+              <label htmlFor="meeting-end-time">Horário de término</label>
+              <input
+                id="meeting-end-time"
+                type="time"
+                step="60"
+                value={endTime}
+                onChange={(event) => setEndTime(event.target.value)}
                 disabled={isSaving}
               />
             </div>
@@ -261,6 +308,16 @@ export function MeetingReportsTab({
                 <div>
                   <time className="meeting-date" dateTime={item.meeting_date}>
                     {formatDateBR(item.meeting_date)}
+                    {item.start_time && item.end_time && (
+                      <>
+                        {' · '}
+                        {item.start_time} às {item.end_time}
+                        {getTimeRangeDurationHours(item.start_time, item.end_time) !== null &&
+                          ` · ${formatHoursWorked(
+                            getTimeRangeDurationHours(item.start_time, item.end_time) ?? 0
+                          )}h`}
+                      </>
+                    )}
                   </time>
                   <h4>{item.title}</h4>
                 </div>

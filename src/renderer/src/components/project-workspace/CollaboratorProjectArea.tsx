@@ -4,6 +4,7 @@ import {
   formatDateBR,
   formatHoursWorked,
   getErrorMessage,
+  getTimeRangeDurationHours,
   getTodayIsoDate,
   roundCurrency
 } from '../../utils/formatters'
@@ -97,6 +98,8 @@ export function CollaboratorProjectArea({
   const [activityDate, setActivityDate] = useState(getTodayIsoDate)
   const [activityDescription, setActivityDescription] = useState('')
   const [activityHoursWorked, setActivityHoursWorked] = useState('0')
+  const [activityStartTime, setActivityStartTime] = useState('')
+  const [activityEndTime, setActivityEndTime] = useState('')
   const [editingActivity, setEditingActivity] = useState<DailyActivity | null>(null)
   const [activityError, setActivityError] = useState<string | null>(null)
   const [discardTarget, setDiscardTarget] = useState<'activity' | 'task' | null>(null)
@@ -236,6 +239,8 @@ export function CollaboratorProjectArea({
   const isActivityEditingDirty =
     editingActivity !== null &&
     (activityDate !== editingActivity.activity_date ||
+      activityStartTime !== (editingActivity.start_time ?? '') ||
+      activityEndTime !== (editingActivity.end_time ?? '') ||
       activityDescription !== editingActivity.description ||
       Number(activityHoursWorked) !== editingActivity.hours_worked)
 
@@ -251,6 +256,8 @@ export function CollaboratorProjectArea({
     setActivityDate(getTodayIsoDate())
     setActivityDescription('')
     setActivityHoursWorked('0')
+    setActivityStartTime('')
+    setActivityEndTime('')
     setEditingActivity(null)
     setActivityError(null)
   }
@@ -259,8 +266,22 @@ export function CollaboratorProjectArea({
     setActivityDate(activity.activity_date)
     setActivityDescription(activity.description)
     setActivityHoursWorked(activity.hours_worked.toString())
+    setActivityStartTime(activity.start_time ?? '')
+    setActivityEndTime(activity.end_time ?? '')
     setEditingActivity(activity)
     setActivityError(null)
+  }
+
+  function handleActivityStartTimeChange(value: string): void {
+    setActivityStartTime(value)
+    const duration = getTimeRangeDurationHours(value, activityEndTime)
+    if (duration !== null) setActivityHoursWorked(String(duration))
+  }
+
+  function handleActivityEndTimeChange(value: string): void {
+    setActivityEndTime(value)
+    const duration = getTimeRangeDurationHours(activityStartTime, value)
+    if (duration !== null) setActivityHoursWorked(String(duration))
   }
 
   async function handleActivitySubmit(event: React.FormEvent<HTMLFormElement>): Promise<void> {
@@ -271,12 +292,26 @@ export function CollaboratorProjectArea({
       setActivityError('Descreva o que foi feito nesta data.')
       return
     }
+    if ((activityStartTime === '') !== (activityEndTime === '')) {
+      setActivityError('Informe o horário de início e de término, ou deixe ambos vazios.')
+      return
+    }
+    if (
+      activityStartTime &&
+      activityEndTime &&
+      getTimeRangeDurationHours(activityStartTime, activityEndTime) === null
+    ) {
+      setActivityError('O horário de término deve ser posterior ao horário de início.')
+      return
+    }
 
     try {
       const input = {
         project_id: projectId,
         collaborator_id: collaborator.id,
         activity_date: activityDate,
+        start_time: activityStartTime || null,
+        end_time: activityEndTime || null,
         description: activityDescription.trim(),
         hours_worked: Number(activityHoursWorked)
       }
@@ -712,6 +747,28 @@ export function CollaboratorProjectArea({
                 disabled={isSaving}
               />
             </div>
+            <div className="form-field">
+              <label htmlFor="collaborator-activity-start-time">Horário de início (opcional)</label>
+              <input
+                id="collaborator-activity-start-time"
+                type="time"
+                step="60"
+                value={activityStartTime}
+                onChange={(event) => handleActivityStartTimeChange(event.target.value)}
+                disabled={isSaving}
+              />
+            </div>
+            <div className="form-field">
+              <label htmlFor="collaborator-activity-end-time">Horário de término (opcional)</label>
+              <input
+                id="collaborator-activity-end-time"
+                type="time"
+                step="60"
+                value={activityEndTime}
+                onChange={(event) => handleActivityEndTimeChange(event.target.value)}
+                disabled={isSaving}
+              />
+            </div>
           </div>
           <div className="form-field">
             <label htmlFor="collaborator-activity-description">O que foi feito</label>
@@ -791,6 +848,9 @@ export function CollaboratorProjectArea({
                 <div>
                   <time dateTime={activity.activity_date}>
                     {formatDateBR(activity.activity_date)}
+                    {activity.start_time && activity.end_time
+                      ? ` · ${activity.start_time}–${activity.end_time}`
+                      : ''}
                   </time>
                   <p>{activity.description}</p>
                   <p>

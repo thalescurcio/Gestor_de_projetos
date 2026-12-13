@@ -37,15 +37,18 @@ describe('reports:generate IPC', () => {
       CREATE TABLE project_collaborators (project_id INTEGER NOT NULL, collaborator_id INTEGER NOT NULL);
       CREATE TABLE project_expenses (
         id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL, expense_date TEXT NOT NULL,
+        expense_type TEXT NOT NULL DEFAULT 'supply', service_name TEXT,
         description TEXT NOT NULL, amount REAL NOT NULL
       );
       CREATE TABLE daily_activities (
         id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL, collaborator_id INTEGER,
-        activity_date TEXT NOT NULL, description TEXT NOT NULL,
+        activity_date TEXT NOT NULL, start_time TEXT, end_time TEXT,
+        description TEXT NOT NULL,
         hours_worked REAL NOT NULL, total_payment REAL NOT NULL
       );
       CREATE TABLE meeting_reports (
         id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL, meeting_date TEXT NOT NULL,
+        start_time TEXT, end_time TEXT,
         title TEXT NOT NULL, report TEXT NOT NULL
       );
       CREATE TABLE project_events (
@@ -65,9 +68,15 @@ describe('reports:generate IPC', () => {
         id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL, collaborator_id INTEGER NOT NULL,
         title TEXT NOT NULL, due_date TEXT NOT NULL, status TEXT NOT NULL
       );
+      CREATE TABLE correction_records (
+        id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL, correction_date TEXT NOT NULL,
+        correction_time TEXT, stage TEXT NOT NULL, title TEXT NOT NULL, description TEXT NOT NULL
+      );
       CREATE TABLE project_references (
         id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL, kind TEXT NOT NULL,
-        title TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        category TEXT NOT NULL DEFAULT 'desenvolvimento',
+        title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
       );
       INSERT INTO projects (id, name) VALUES (1, 'Projeto Alfa');
       INSERT INTO collaborators (id, name) VALUES (2, 'Ana Souza');

@@ -5,6 +5,7 @@ import {
   formatFileSize,
   formatHoursWorked,
   getErrorMessage,
+  getTimeRangeDurationHours,
   getTodayIsoDate
 } from '../../utils/formatters'
 import type {
@@ -63,6 +64,8 @@ export function DailyLogTab({
   const [activityDate, setActivityDate] = useState(getTodayIsoDate)
   const [activityDescription, setActivityDescription] = useState('')
   const [activityHoursWorked, setActivityHoursWorked] = useState('0')
+  const [activityStartTime, setActivityStartTime] = useState('')
+  const [activityEndTime, setActivityEndTime] = useState('')
   const [activityCollaboratorId, setActivityCollaboratorId] = useState<number | null>(null)
   const [filterCollaboratorId, setFilterCollaboratorId] = useState('')
   const [filterPeriodPreset, setFilterPeriodPreset] = useState<ActivityPeriodPreset>('all')
@@ -149,6 +152,8 @@ export function DailyLogTab({
   const isEditingDirty =
     editingActivity !== null &&
     (activityDate !== editingActivity.activity_date ||
+      activityStartTime !== (editingActivity.start_time ?? '') ||
+      activityEndTime !== (editingActivity.end_time ?? '') ||
       activityDescription !== editingActivity.description ||
       Number(activityHoursWorked) !== editingActivity.hours_worked ||
       activityCollaboratorId !== editingActivity.collaborator_id)
@@ -166,6 +171,8 @@ export function DailyLogTab({
     setActivityDate(getTodayIsoDate())
     setActivityDescription('')
     setActivityHoursWorked('0')
+    setActivityStartTime('')
+    setActivityEndTime('')
     setActivityCollaboratorId(null)
     setError(null)
   }
@@ -175,8 +182,22 @@ export function DailyLogTab({
     setActivityDate(activity.activity_date)
     setActivityDescription(activity.description)
     setActivityHoursWorked(activity.hours_worked.toString())
+    setActivityStartTime(activity.start_time ?? '')
+    setActivityEndTime(activity.end_time ?? '')
     setActivityCollaboratorId(activity.collaborator_id)
     setError(null)
+  }
+
+  function handleActivityStartTimeChange(value: string): void {
+    setActivityStartTime(value)
+    const duration = getTimeRangeDurationHours(value, activityEndTime)
+    if (duration !== null) setActivityHoursWorked(String(duration))
+  }
+
+  function handleActivityEndTimeChange(value: string): void {
+    setActivityEndTime(value)
+    const duration = getTimeRangeDurationHours(activityStartTime, value)
+    if (duration !== null) setActivityHoursWorked(String(duration))
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>): Promise<void> {
@@ -187,12 +208,26 @@ export function DailyLogTab({
       setError('Descreva o que foi feito nesta data.')
       return
     }
+    if ((activityStartTime === '') !== (activityEndTime === '')) {
+      setError('Informe o horário de início e de término, ou deixe ambos vazios.')
+      return
+    }
+    if (
+      activityStartTime &&
+      activityEndTime &&
+      getTimeRangeDurationHours(activityStartTime, activityEndTime) === null
+    ) {
+      setError('O horário de término deve ser posterior ao horário de início.')
+      return
+    }
 
     try {
       const input = {
         project_id: projectId,
         collaborator_id: activityCollaboratorId,
         activity_date: activityDate,
+        start_time: activityStartTime || null,
+        end_time: activityEndTime || null,
         description: activityDescription.trim(),
         hours_worked: Number(activityHoursWorked)
       }
@@ -207,9 +242,11 @@ export function DailyLogTab({
 
   function handleExportActivities(): void {
     downloadCsv(`atividades-projeto-${projectId}.csv`, [
-      ['Data', 'Colaborador', 'Horas trabalhadas', 'Valor', 'Atividade'],
+      ['Data', 'Início', 'Fim', 'Colaborador', 'Horas trabalhadas', 'Valor', 'Atividade'],
       ...filteredActivities.map((activity) => [
         activity.activity_date,
+        activity.start_time ?? '',
+        activity.end_time ?? '',
         activity.collaborator_name ?? 'Projeto',
         formatHoursWorked(activity.hours_worked),
         activity.total_payment.toFixed(2).replace('.', ','),
@@ -225,7 +262,8 @@ export function DailyLogTab({
         project_id: projectId,
         collaborator_id: documentCollaboratorId === '' ? null : Number(documentCollaboratorId),
         daily_activity_id: documentActivityId === '' ? null : Number(documentActivityId),
-        expense_id: null
+        expense_id: null,
+        correction_id: null
       }
       await onUploadDocument(input)
     } catch (cause) {
@@ -342,7 +380,33 @@ export function DailyLogTab({
                 disabled={isSaving}
               />
             </div>
+            <div className="form-field">
+              <label htmlFor="activity-start-time">Horário de início (opcional)</label>
+              <input
+                id="activity-start-time"
+                type="time"
+                step="60"
+                value={activityStartTime}
+                onChange={(event) => handleActivityStartTimeChange(event.target.value)}
+                disabled={isSaving}
+              />
+            </div>
+            <div className="form-field">
+              <label htmlFor="activity-end-time">Horário de término (opcional)</label>
+              <input
+                id="activity-end-time"
+                type="time"
+                step="60"
+                value={activityEndTime}
+                onChange={(event) => handleActivityEndTimeChange(event.target.value)}
+                disabled={isSaving}
+              />
+            </div>
           </div>
+          <p className="form-hint">
+            Com início e término preenchidos, as horas trabalhadas são calculadas automaticamente e
+            horários iguais de colaboradores contam uma única vez no total de horas do projeto.
+          </p>
           <div className="form-field">
             <label htmlFor="activity-description">O que foi feito</label>
             <textarea
@@ -453,6 +517,11 @@ export function DailyLogTab({
                       <time dateTime={activity.activity_date}>
                         {formatDateBR(activity.activity_date)}
                       </time>
+                      {activity.start_time && activity.end_time && (
+                        <span className="collaborator-email">
+                          {activity.start_time}–{activity.end_time}
+                        </span>
+                      )}
                     </td>
                     <td>{activity.collaborator_name ?? 'Projeto'}</td>
                     <td>
@@ -569,9 +638,11 @@ export function DailyLogTab({
                     ·{' '}
                     {document.expense_id !== null
                       ? 'Comprovante de despesa'
-                      : document.daily_activity_id !== null
-                        ? 'Documento de atividade'
-                        : 'Sem vínculo específico'}{' '}
+                      : document.correction_id !== null
+                        ? 'Print/documento de correção'
+                        : document.daily_activity_id !== null
+                          ? 'Documento de atividade'
+                          : 'Sem vínculo específico'}{' '}
                     · {formatFileSize(document.file_size)}
                   </span>
                 </div>

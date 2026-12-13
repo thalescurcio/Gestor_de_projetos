@@ -59,6 +59,13 @@ const expenseDocumentKindLabels: Record<ExtractedExpenseDocument['kind'], string
 
 type ExpenseType = ProjectExpenseInput['expense_type']
 
+const expenseTypeLabels: Record<ExpenseType, string> = {
+  supply: 'Insumo',
+  third_party: 'Terceiro',
+  subscription: 'Assinatura mensal',
+  documentation: 'Documentação'
+}
+
 const initialPackage = {
   origin_cep: '',
   delivery_cep: '',
@@ -125,6 +132,7 @@ export function ProjectExpensesTab({
   )
   const [amount, setAmount] = useState(selectedProductDraft?.price.toFixed(2) ?? '')
   const [thirdPartyName, setThirdPartyName] = useState('')
+  const [serviceName, setServiceName] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [packageDetails, setPackageDetails] = useState(initialPackage)
   const [shippingOptions, setShippingOptions] = useState<ShippingOption[]>([])
@@ -187,7 +195,8 @@ export function ProjectExpensesTab({
           expenseSearch,
           expense.description,
           expense.justification,
-          expense.third_party_name
+          expense.third_party_name,
+          expense.service_name
         )
     )
   }, [
@@ -222,6 +231,7 @@ export function ProjectExpensesTab({
       justification !== editingExpense.justification ||
       Number(amount) !== editingExpense.amount ||
       (thirdPartyName.trim() || null) !== editingExpense.third_party_name ||
+      (serviceName.trim() || null) !== editingExpense.service_name ||
       stagedDocuments.length > 0
     : description.trim() !== '' ||
       justification.trim() !== '' ||
@@ -246,6 +256,7 @@ export function ProjectExpensesTab({
     setJustification('')
     setAmount('')
     setThirdPartyName('')
+    setServiceName('')
     setError(null)
     setIsQuotationDraft(false)
     setPackageDetails(initialPackage)
@@ -297,6 +308,7 @@ export function ProjectExpensesTab({
     setJustification(expense.justification)
     setAmount(expense.amount.toString())
     setThirdPartyName(expense.third_party_name ?? '')
+    setServiceName(expense.service_name ?? '')
     setError(null)
     setIsFormOpen(true)
   }
@@ -367,7 +379,8 @@ export function ProjectExpensesTab({
         project_id: projectId,
         collaborator_id: null,
         daily_activity_id: null,
-        expense_id: expenseId
+        expense_id: expenseId,
+        correction_id: null
       })
       await loadExpenseDocuments(expenseId)
     } catch (cause) {
@@ -642,13 +655,14 @@ export function ProjectExpensesTab({
 
   function handleExportExpenses(): void {
     downloadCsv(`despesas-projeto-${projectId}.csv`, [
-      ['Data', 'Tipo', 'Descrição', 'Justificativa', 'Terceiro', 'Valor'],
+      ['Data', 'Tipo', 'Descrição', 'Justificativa', 'Terceiro', 'Serviço', 'Valor'],
       ...filteredExpenses.map((expense) => [
         expense.expense_date,
-        expense.expense_type === 'supply' ? 'Insumo' : 'Terceiro',
+        expenseTypeLabels[expense.expense_type],
         expense.description,
         expense.justification,
         expense.third_party_name ?? '',
+        expense.service_name ?? '',
         expense.amount.toFixed(2).replace('.', ',')
       ])
     ])
@@ -669,6 +683,10 @@ export function ProjectExpensesTab({
       setError('Informe a justificativa da despesa.')
       return
     }
+    if (expenseType === 'subscription' && !serviceName.trim()) {
+      setError('Informe o nome do serviço da assinatura.')
+      return
+    }
 
     const parsedAmount = Number(amount)
 
@@ -685,7 +703,8 @@ export function ProjectExpensesTab({
         description: description.trim(),
         justification: justification.trim(),
         amount: parsedAmount,
-        third_party_name: expenseType === 'third_party' ? thirdPartyName.trim() || null : null
+        third_party_name: expenseType === 'third_party' ? thirdPartyName.trim() || null : null,
+        service_name: expenseType === 'subscription' ? serviceName.trim() || null : null
       }
       const savedExpense = await onSave(
         editingExpense ? { ...input, id: editingExpense.id } : input
@@ -698,6 +717,7 @@ export function ProjectExpensesTab({
           await onAttachDocument({
             project_id: projectId,
             expense_id: savedExpense.id,
+            correction_id: null,
             source_path: sourcePath
           })
         } catch {
@@ -1009,7 +1029,9 @@ export function ProjectExpensesTab({
           )}
           <div className="workspace-form-grid workspace-form-grid-three">
             <div className="form-field">
-              <label htmlFor="expense-date">Data</label>
+              <label htmlFor="expense-date">
+                {expenseType === 'subscription' ? 'Primeira cobrança' : 'Data'}
+              </label>
               <input
                 id="expense-date"
                 type="date"
@@ -1024,17 +1046,26 @@ export function ProjectExpensesTab({
               <select
                 id="expense-type"
                 value={expenseType}
-                onChange={(event) =>
-                  setExpenseType(event.target.value === 'third_party' ? 'third_party' : 'supply')
-                }
+                onChange={(event) => {
+                  const value = event.target.value
+                  setExpenseType(
+                    value === 'third_party' || value === 'subscription' || value === 'documentation'
+                      ? value
+                      : 'supply'
+                  )
+                }}
                 disabled={isSaving || isReadingDocument || selectedProductDraft !== null}
               >
                 <option value="supply">Insumo</option>
                 <option value="third_party">Trabalhador terceiro</option>
+                <option value="subscription">Assinatura mensal</option>
+                <option value="documentation">Documentação</option>
               </select>
             </div>
             <div className="form-field">
-              <label htmlFor="expense-amount">Valor (R$)</label>
+              <label htmlFor="expense-amount">
+                {expenseType === 'subscription' ? 'Valor mensal (R$)' : 'Valor (R$)'}
+              </label>
               <input
                 id="expense-amount"
                 type="number"
@@ -1059,6 +1090,26 @@ export function ProjectExpensesTab({
                 disabled={isSaving || isReadingDocument}
               />
             </div>
+          )}
+          {expenseType === 'subscription' && (
+            <>
+              <div className="form-field">
+                <label htmlFor="expense-service-name">Nome do serviço</label>
+                <input
+                  id="expense-service-name"
+                  type="text"
+                  value={serviceName}
+                  onChange={(event) => setServiceName(event.target.value)}
+                  placeholder="Ex.: Google Workspace, domínio, hospedagem..."
+                  required
+                  disabled={isSaving || isReadingDocument}
+                />
+              </div>
+              <p className="form-hint">
+                Assinatura mensal: cadastre apenas a primeira cobrança. O valor mensal é lançado em
+                cada mês a partir dela nos totais e no gráfico de despesas do projeto.
+              </p>
+            </>
           )}
           <div className="form-field">
             <label htmlFor="expense-description">Descrição</label>
@@ -1229,7 +1280,13 @@ export function ProjectExpensesTab({
                 value={expenseTypeFilter}
                 onChange={(event) => {
                   const value = event.target.value
-                  if (value === 'all' || value === 'supply' || value === 'third_party') {
+                  if (
+                    value === 'all' ||
+                    value === 'supply' ||
+                    value === 'third_party' ||
+                    value === 'subscription' ||
+                    value === 'documentation'
+                  ) {
                     setExpenseTypeFilter(value)
                   }
                 }}
@@ -1237,6 +1294,8 @@ export function ProjectExpensesTab({
                 <option value="all">Todos os tipos</option>
                 <option value="supply">Insumo</option>
                 <option value="third_party">Terceiro</option>
+                <option value="subscription">Assinatura mensal</option>
+                <option value="documentation">Documentação</option>
               </select>
             </div>
           </FilterBar>
@@ -1285,14 +1344,22 @@ export function ProjectExpensesTab({
                       </time>
                     </td>
                     <td>
-                      {expense.expense_type === 'supply' ? 'Insumo' : 'Terceiro'}
+                      {expenseTypeLabels[expense.expense_type]}
                       {expense.third_party_name && (
                         <span className="collaborator-email">{expense.third_party_name}</span>
+                      )}
+                      {expense.service_name && (
+                        <span className="collaborator-email">{expense.service_name}</span>
                       )}
                     </td>
                     <td>{expense.description}</td>
                     <td>{expense.justification}</td>
-                    <td>{formatCurrencyBRL(expense.amount)}</td>
+                    <td>
+                      {formatCurrencyBRL(expense.amount)}
+                      {expense.expense_type === 'subscription' && (
+                        <span className="collaborator-email">por mês</span>
+                      )}
+                    </td>
                     <td>
                       <button
                         className="secondary-button"

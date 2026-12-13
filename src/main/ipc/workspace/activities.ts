@@ -10,7 +10,13 @@ import type {
 } from '../../../shared/project-workspace'
 import { assertCollaboratorAssigned, assertProjectExists } from '../../db/assertions'
 import { calculateTotalPayment } from '../../utils/financial'
-import { asRecord, isDateString, isPositiveId, requireId } from '../../utils/validation'
+import {
+  asRecord,
+  isDateString,
+  isPositiveId,
+  isValidOptionalTimeRange,
+  requireId
+} from '../../utils/validation'
 
 export function registerDailyActivityHandlers(database: Database.Database): void {
   ipcMain.handle('daily-activities:list', (_event, projectId: unknown): DailyActivity[] => {
@@ -30,16 +36,30 @@ export function registerDailyActivityHandlers(database: Database.Database): void
     const hourlyRateSnapshot = getHourlyRateSnapshot(database, input.collaborator_id)
     const totalPayment = calculateTotalPayment(input.hours_worked, hourlyRateSnapshot)
     const result = database
-      .prepare<[number, number | null, string, string, number, number, number]>(
+      .prepare<
+        [
+          number,
+          number | null,
+          string,
+          string | null,
+          string | null,
+          string,
+          number,
+          number,
+          number
+        ]
+      >(
         `INSERT INTO daily_activities (
-           project_id, collaborator_id, activity_date, description,
+           project_id, collaborator_id, activity_date, start_time, end_time, description,
            hours_worked, hourly_rate_snapshot, total_payment
-         ) VALUES (?, ?, ?, ?, ?, ?, ?)`
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         input.project_id,
         input.collaborator_id,
         input.activity_date,
+        input.start_time,
+        input.end_time,
         input.description,
         input.hours_worked,
         hourlyRateSnapshot,
@@ -133,16 +153,32 @@ export function registerDailyActivityHandlers(database: Database.Database): void
     const totalPayment = calculateTotalPayment(input.hours_worked, hourlyRateSnapshot)
 
     database
-      .prepare<[number | null, string, string, number, number, number, number, number], never>(
+      .prepare<
+        [
+          number | null,
+          string,
+          string | null,
+          string | null,
+          string,
+          number,
+          number,
+          number,
+          number,
+          number
+        ],
+        never
+      >(
         `UPDATE daily_activities
-         SET collaborator_id = ?, activity_date = ?, description = ?,
-             hours_worked = ?, hourly_rate_snapshot = ?, total_payment = ?,
+         SET collaborator_id = ?, activity_date = ?, start_time = ?, end_time = ?,
+             description = ?, hours_worked = ?, hourly_rate_snapshot = ?, total_payment = ?,
              updated_at = CURRENT_TIMESTAMP
          WHERE id = ? AND project_id = ?`
       )
       .run(
         input.collaborator_id,
         input.activity_date,
+        input.start_time,
+        input.end_time,
         input.description,
         input.hours_worked,
         hourlyRateSnapshot,
@@ -183,6 +219,7 @@ function isDailyActivityInput(value: unknown): value is DailyActivityInput {
     isPositiveId(record.project_id) &&
     (record.collaborator_id === null || isPositiveId(record.collaborator_id)) &&
     isDateString(record.activity_date) &&
+    isValidOptionalTimeRange(record.start_time, record.end_time) &&
     typeof record.description === 'string' &&
     typeof record.hours_worked === 'number' &&
     Number.isFinite(record.hours_worked) &&
@@ -280,7 +317,8 @@ function listDailyActivities(database: Database.Database, projectId: number): Da
   return database
     .prepare<[number], DailyActivity>(
       `SELECT a.id, a.project_id, a.collaborator_id, c.name AS collaborator_name,
-              a.activity_date, a.description, a.hours_worked, a.hourly_rate_snapshot,
+              a.activity_date, a.start_time, a.end_time, a.description, a.hours_worked,
+              a.hourly_rate_snapshot,
               a.total_payment, a.created_at, a.updated_at
        FROM daily_activities a
        LEFT JOIN collaborators c ON c.id = a.collaborator_id
@@ -299,7 +337,8 @@ function getDailyActivity(
   const activity = database
     .prepare<[number, number], DailyActivity>(
       `SELECT a.id, a.project_id, a.collaborator_id, c.name AS collaborator_name,
-              a.activity_date, a.description, a.hours_worked, a.hourly_rate_snapshot,
+              a.activity_date, a.start_time, a.end_time, a.description, a.hours_worked,
+              a.hourly_rate_snapshot,
               a.total_payment, a.created_at, a.updated_at
        FROM daily_activities a
        LEFT JOIN collaborators c ON c.id = a.collaborator_id

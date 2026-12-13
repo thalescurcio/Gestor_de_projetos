@@ -10,6 +10,7 @@ import { ProjectAgendaTab } from './project-workspace/ProjectAgendaTab'
 import { PartQuotationsTab } from './project-workspace/PartQuotationsTab'
 import { ProjectDocumentsTab } from './project-workspace/ProjectDocumentsTab'
 import { ProjectBureaucracyTab } from './project-workspace/ProjectBureaucracyTab'
+import { ProjectCorrectionsTab } from './project-workspace/ProjectCorrectionsTab'
 import { ProjectTeamTab } from './project-workspace/ProjectTeamTab'
 import type { ProductSearchResult } from '../../../shared/quotation'
 
@@ -21,6 +22,7 @@ export type ProjectWorkspaceTab =
   | 'daily-log'
   | 'expenses'
   | 'documents'
+  | 'corrections'
   | 'bureaucracy'
   | 'quotations'
 
@@ -47,6 +49,7 @@ const tabs: { id: ProjectWorkspaceTab; label: string }[] = [
   { id: 'daily-log', label: 'Diário' },
   { id: 'expenses', label: 'Despesas' },
   { id: 'documents', label: 'Documentos' },
+  { id: 'corrections', label: 'Correções' },
   { id: 'bureaucracy', label: 'Burocrático' },
   { id: 'quotations', label: 'Cotações de Peças' }
 ]
@@ -276,6 +279,26 @@ export function ProjectWorkspace({
               onDelete={workspace.deleteReference}
               highlightedItemId={deepLink?.kind === 'reference' ? deepLink.itemId : null}
               onOpen={workspace.openReference}
+            />
+          )}
+          {activeTab === 'corrections' && (
+            <ProjectCorrectionsTab
+              corrections={workspace.corrections}
+              documents={workspace.documents}
+              projectId={project.id}
+              isSaving={workspace.isSaving}
+              isUploading={workspace.isUploading}
+              onSave={(input) =>
+                'id' in input
+                  ? workspace.updateCorrection(input)
+                  : workspace.createCorrection(input)
+              }
+              onDelete={workspace.deleteCorrection}
+              onUploadDocument={workspace.uploadDocument}
+              onAttachDocument={workspace.attachDocument}
+              onOpenDocument={workspace.openDocument}
+              onDeleteDocument={workspace.deleteDocument}
+              highlightedItemId={deepLink?.kind === 'correction' ? deepLink.itemId : null}
             />
           )}
           {activeTab === 'bureaucracy' && (

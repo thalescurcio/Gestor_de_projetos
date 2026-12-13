@@ -7,6 +7,7 @@ import { registerProjectReferenceHandlers } from './workspace/references'
 import { registerCollaboratorTaskHandlers } from './workspace/tasks'
 import { registerProjectTeamHandlers } from './workspace/team'
 import { registerProjectEventHandlers } from './workspace/events'
+import { registerCorrectionRecordHandlers } from './workspace/corrections'
 
 export function registerProjectWorkspaceHandlers(database: Database.Database): void {
   registerProjectTeamHandlers(database)
@@ -17,4 +18,5 @@ export function registerProjectWorkspaceHandlers(database: Database.Database): v
   registerCollaboratorTaskHandlers(database)
   registerProjectReferenceHandlers(database)
   registerBureaucraticStepHandlers(database)
+  registerCorrectionRecordHandlers(database)
 }

@@ -21,6 +21,7 @@ import type {
 } from '../../../../shared/project-workspace'
 import type { GenerateProjectReportInput } from '../../../../shared/project-report'
 import { useProjectDashboard } from '../../hooks/useProjectDashboard'
+import { getEventTiming } from '../../utils/agenda'
 import {
   getCollaboratorLaborTotals,
   getMonthlyExpenseTotals,
@@ -170,7 +171,22 @@ export function ProjectDashboardTab({
           <p className="project-dashboard-value">
             {formatHoursWorked(dashboard.hoursWorked)} <span>h</span>
           </p>
-          <p className="project-dashboard-description">Horas somadas nos registros diários.</p>
+          <p className="project-dashboard-description">
+            Horas de projeto: colaboradores no mesmo dia e horário contam uma única vez. Soma por
+            colaborador: {formatHoursWorked(dashboard.personHoursWorked)}h.
+          </p>
+          {collaboratorLabor.some((totals) => totals.hours > 0) && (
+            <ul className="project-dashboard-hours-by-collaborator">
+              {collaboratorLabor
+                .filter((totals) => totals.hours > 0)
+                .map((totals) => (
+                  <li key={totals.collaboratorId ?? 'projeto'}>
+                    <span>{totals.name}</span>
+                    <strong>{formatHoursWorked(totals.hours)}h</strong>
+                  </li>
+                ))}
+            </ul>
+          )}
         </article>
       </div>
 
@@ -211,8 +227,10 @@ export function ProjectDashboardTab({
                 <div>
                   <strong>{event.title}</strong>
                   <span>
-                    {eventTypeLabels[event.event_type]} · {formatDateBR(event.event_date)} às{' '}
-                    {event.event_time}
+                    {getEventTiming(event) === 'current'
+                      ? 'Acontecendo agora'
+                      : eventTypeLabels[event.event_type]}{' '}
+                    · {formatDateBR(event.event_date)} às {event.event_time}
                   </span>
                 </div>
               </li>

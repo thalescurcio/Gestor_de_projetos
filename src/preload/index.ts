@@ -58,7 +58,12 @@ import type {
   CreateProjectReferenceLinkInput,
   CreateProjectReferenceDocumentInput,
   DeleteProjectReferenceInput,
-  ProjectReference
+  ProjectReference,
+  ProjectReferenceCategory,
+  CorrectionRecord,
+  CorrectionRecordInput,
+  DeleteCorrectionRecordInput,
+  UpdateCorrectionRecordInput
 } from '../shared/project-workspace'
 
 // Custom APIs for renderer
@@ -259,6 +264,22 @@ const api: AppApi = {
         }
         return documents
       },
+      listByCorrection: async (
+        projectId: number,
+        correctionId: number
+      ): Promise<ProjectDocument[]> => {
+        const documents: unknown = await ipcRenderer.invoke(
+          'project-documents:list-by-correction',
+          {
+            project_id: projectId,
+            correction_id: correctionId
+          }
+        )
+        if (!isArrayOf(documents, isProjectDocument)) {
+          throw new Error('A resposta do IPC project-documents:list-by-correction é inválida.')
+        }
+        return documents
+      },
       upload: async (input: UploadProjectDocumentInput): Promise<ProjectDocument[]> => {
         const documents: unknown = await ipcRenderer.invoke('project-documents:upload', input)
         if (!isArrayOf(documents, isProjectDocument)) {
@@ -364,14 +385,14 @@ const api: AppApi = {
         if (!isArrayOf(refs, isProjectReference)) {
           throw new Error('A resposta do IPC references:list \u00e9 inv\u00e1lida.')
         }
-        return refs
+        return refs.map(withDefaultReferenceCategory)
       },
       addLink: async (input: CreateProjectReferenceLinkInput): Promise<ProjectReference> => {
         const ref: unknown = await ipcRenderer.invoke('references:add-link', input)
         if (!isProjectReference(ref)) {
           throw new Error('A resposta do IPC references:add-link \u00e9 inv\u00e1lida.')
         }
-        return ref as ProjectReference
+        return withDefaultReferenceCategory(ref)
       },
       uploadDocument: async (
         input: CreateProjectReferenceDocumentInput
@@ -381,7 +402,7 @@ const api: AppApi = {
         if (!isProjectReference(ref)) {
           throw new Error('A resposta do IPC references:upload-document \u00e9 inv\u00e1lida.')
         }
-        return ref as ProjectReference
+        return withDefaultReferenceCategory(ref)
       },
       attachDocument: async (
         input: AttachProjectReferenceDocumentInput
@@ -390,14 +411,14 @@ const api: AppApi = {
         if (!isProjectReference(ref)) {
           throw new Error('A resposta do IPC references:attach-document é inválida.')
         }
-        return ref as ProjectReference
+        return withDefaultReferenceCategory(ref)
       },
       update: async (input: UpdateProjectReferenceInput): Promise<ProjectReference> => {
         const ref: unknown = await ipcRenderer.invoke('references:update', input)
         if (!isProjectReference(ref)) {
           throw new Error('A resposta do IPC references:update é inválida.')
         }
-        return ref as ProjectReference
+        return withDefaultReferenceCategory(ref)
       },
       delete: async (input: DeleteProjectReferenceInput): Promise<void> => {
         await ipcRenderer.invoke('references:delete', input)
@@ -430,6 +451,32 @@ const api: AppApi = {
       },
       delete: async (input: DeleteBureaucraticStepInput): Promise<void> => {
         await ipcRenderer.invoke('bureaucracy:delete', input)
+      }
+    },
+    corrections: {
+      list: async (projectId: number): Promise<CorrectionRecord[]> => {
+        const records: unknown = await ipcRenderer.invoke('correction-records:list', projectId)
+        if (!isArrayOf(records, isCorrectionRecord)) {
+          throw new Error('A resposta do IPC correction-records:list é inválida.')
+        }
+        return records
+      },
+      create: async (input: CorrectionRecordInput): Promise<CorrectionRecord> => {
+        const record: unknown = await ipcRenderer.invoke('correction-records:create', input)
+        if (!isCorrectionRecord(record)) {
+          throw new Error('A resposta do IPC correction-records:create é inválida.')
+        }
+        return record
+      },
+      update: async (input: UpdateCorrectionRecordInput): Promise<CorrectionRecord> => {
+        const record: unknown = await ipcRenderer.invoke('correction-records:update', input)
+        if (!isCorrectionRecord(record)) {
+          throw new Error('A resposta do IPC correction-records:update é inválida.')
+        }
+        return record
+      },
+      delete: async (input: DeleteCorrectionRecordInput): Promise<void> => {
+        await ipcRenderer.invoke('correction-records:delete', input)
       }
     }
   },
@@ -678,6 +725,8 @@ function isMeetingReport(value: unknown): value is MeetingReport {
     isPositiveId(report.id) &&
     isPositiveId(report.project_id) &&
     typeof report.meeting_date === 'string' &&
+    (report.start_time === null || typeof report.start_time === 'string') &&
+    (report.end_time === null || typeof report.end_time === 'string') &&
     typeof report.title === 'string' &&
     typeof report.report === 'string' &&
     typeof report.created_at === 'string' &&
@@ -713,6 +762,8 @@ function isDailyActivity(value: unknown): value is DailyActivity {
     (activity.collaborator_id === null || isPositiveId(activity.collaborator_id)) &&
     (activity.collaborator_name === null || typeof activity.collaborator_name === 'string') &&
     typeof activity.activity_date === 'string' &&
+    (activity.start_time === null || typeof activity.start_time === 'string') &&
+    (activity.end_time === null || typeof activity.end_time === 'string') &&
     typeof activity.description === 'string' &&
     typeof activity.hours_worked === 'number' &&
     Number.isFinite(activity.hours_worked) &&
@@ -749,6 +800,7 @@ function isProjectDocument(value: unknown): value is ProjectDocument {
     (document.collaborator_name === null || typeof document.collaborator_name === 'string') &&
     (document.daily_activity_id === null || isPositiveId(document.daily_activity_id)) &&
     (document.expense_id === null || isPositiveId(document.expense_id)) &&
+    (document.correction_id === null || isPositiveId(document.correction_id)) &&
     typeof document.original_name === 'string' &&
     typeof document.mime_type === 'string' &&
     typeof document.file_size === 'number' &&
@@ -765,13 +817,17 @@ function isProjectExpense(value: unknown): value is ProjectExpense {
     isPositiveId(expense.id) &&
     isPositiveId(expense.project_id) &&
     typeof expense.expense_date === 'string' &&
-    (expense.expense_type === 'supply' || expense.expense_type === 'third_party') &&
+    (expense.expense_type === 'supply' ||
+      expense.expense_type === 'third_party' ||
+      expense.expense_type === 'subscription' ||
+      expense.expense_type === 'documentation') &&
     typeof expense.description === 'string' &&
     typeof expense.justification === 'string' &&
     typeof expense.amount === 'number' &&
     Number.isFinite(expense.amount) &&
     expense.amount >= 0 &&
     (expense.third_party_name === null || typeof expense.third_party_name === 'string') &&
+    (expense.service_name === null || typeof expense.service_name === 'string') &&
     typeof expense.created_at === 'string' &&
     typeof expense.updated_at === 'string'
   )
@@ -797,6 +853,17 @@ function isArrayOf<T>(value: unknown, isItem: (item: unknown) => item is T): val
   return Array.isArray(value) && value.every(isItem)
 }
 
+function isProjectReferenceCategory(value: unknown): value is ProjectReferenceCategory {
+  return value === 'burocratico' || value === 'desenvolvimento' || value === 'design'
+}
+
+/** Legacy rows may arrive without a category; they fall back to development. */
+function withDefaultReferenceCategory(reference: ProjectReference): ProjectReference {
+  return isProjectReferenceCategory(reference.category)
+    ? reference
+    : { ...reference, category: 'desenvolvimento' }
+}
+
 function isProjectReference(value: unknown): value is ProjectReference {
   if (typeof value !== 'object' || value === null) return false
   const r = value as Record<string, unknown>
@@ -804,7 +871,9 @@ function isProjectReference(value: unknown): value is ProjectReference {
     isPositiveId(r.id) &&
     isPositiveId(r.project_id) &&
     (r.kind === 'document' || r.kind === 'link') &&
+    (r.category === undefined || r.category === null || typeof r.category === 'string') &&
     typeof r.title === 'string' &&
+    typeof r.description === 'string' &&
     (r.url === null || typeof r.url === 'string') &&
     (r.original_name === null || typeof r.original_name === 'string') &&
     (r.mime_type === null || typeof r.mime_type === 'string') &&
@@ -826,6 +895,25 @@ function isBureaucraticStep(value: unknown): value is BureaucraticStep {
     (step.due_date === null || typeof step.due_date === 'string') &&
     typeof step.created_at === 'string' &&
     typeof step.updated_at === 'string'
+  )
+}
+function isCorrectionRecord(value: unknown): value is CorrectionRecord {
+  if (typeof value !== 'object' || value === null) return false
+  const record = value as Record<string, unknown>
+  return (
+    isPositiveId(record.id) &&
+    isPositiveId(record.project_id) &&
+    typeof record.correction_date === 'string' &&
+    /^\d{4}-\d{2}-\d{2}$/.test(record.correction_date) &&
+    (record.correction_time === null || typeof record.correction_time === 'string') &&
+    (record.stage === 'identificada' ||
+      record.stage === 'em_correcao' ||
+      record.stage === 'validada' ||
+      record.stage === 'concluida') &&
+    typeof record.title === 'string' &&
+    typeof record.description === 'string' &&
+    typeof record.created_at === 'string' &&
+    typeof record.updated_at === 'string'
   )
 }
 function isPositiveId(value: unknown): value is number {

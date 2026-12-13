@@ -63,7 +63,8 @@ describe('project documents IPC', () => {
       '001_init.sql',
       '002_collaborators.sql',
       '003_project_workspace.sql',
-      '010_expense_documents.sql'
+      '010_expense_documents.sql',
+      '020_correction_records.sql'
     ]) {
       database.exec(sql(name))
     }
@@ -285,5 +286,51 @@ describe('project documents IPC', () => {
     const openHandler = holder.handlers.get('project-documents:open')
     if (!openHandler) throw new Error('O handler de abertura não foi registrado.')
     await expect(openHandler({}, linkedDocumentId)).rejects.toThrow('não é válido')
+  })
+
+  it('uploads a print linked to a correction record and lists it by correction', async () => {
+    const correctionResult = database
+      .prepare(
+        `INSERT INTO correction_records
+           (project_id, correction_date, correction_time, stage, title, description)
+         VALUES (1, '2026-01-12', '15:30', 'em_correcao', 'Botão desalinhado', 'Print do problema')`
+      )
+      .run()
+    const correctionId = Number(correctionResult.lastInsertRowid)
+
+    holder.dialogFilePaths = [createSourceFile('print-tela.png')]
+    const uploaded = (await uploadHandler()(
+      {},
+      {
+        project_id: 1,
+        collaborator_id: null,
+        daily_activity_id: null,
+        expense_id: null,
+        correction_id: correctionId
+      }
+    )) as Array<{ original_name: string; correction_id: number | null }>
+
+    expect(uploaded).toHaveLength(1)
+    expect(uploaded[0]?.correction_id).toBe(correctionId)
+
+    const listByCorrection = holder.handlers.get('project-documents:list-by-correction')
+    if (!listByCorrection) throw new Error('O handler list-by-correction não foi registrado.')
+    const listed = listByCorrection({}, { project_id: 1, correction_id: correctionId }) as Array<{
+      original_name: string
+    }>
+    expect(listed.map((document) => document.original_name)).toEqual(['print-tela.png'])
+
+    await expect(
+      uploadHandler()(
+        {},
+        {
+          project_id: 2,
+          collaborator_id: null,
+          daily_activity_id: null,
+          expense_id: null,
+          correction_id: correctionId
+        }
+      )
+    ).rejects.toThrow('não foi encontrado neste projeto')
   })
 })

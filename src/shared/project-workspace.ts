@@ -17,6 +17,8 @@ export interface MeetingReport {
   id: number
   project_id: number
   meeting_date: string
+  start_time: string | null
+  end_time: string | null
   title: string
   report: string
   created_at: string
@@ -26,6 +28,8 @@ export interface MeetingReport {
 export interface MeetingReportInput {
   project_id: number
   meeting_date: string
+  start_time: string | null
+  end_time: string | null
   title: string
   report: string
 }
@@ -45,6 +49,8 @@ export interface DailyActivity {
   collaborator_id: number | null
   collaborator_name: string | null
   activity_date: string
+  start_time: string | null
+  end_time: string | null
   description: string
   hours_worked: number
   hourly_rate_snapshot: number
@@ -57,6 +63,8 @@ export interface DailyActivityInput {
   project_id: number
   collaborator_id: number | null
   activity_date: string
+  start_time: string | null
+  end_time: string | null
   description: string
   hours_worked: number
 }
@@ -94,6 +102,7 @@ export interface ProjectDocument {
   collaborator_name: string | null
   daily_activity_id: number | null
   expense_id: number | null
+  correction_id: number | null
   original_name: string
   mime_type: string
   file_size: number
@@ -105,6 +114,7 @@ export interface UploadProjectDocumentInput {
   collaborator_id: number | null
   daily_activity_id: number | null
   expense_id: number | null
+  correction_id: number | null
 }
 
 export interface DeleteProjectDocumentInput {
@@ -114,20 +124,24 @@ export interface DeleteProjectDocumentInput {
 
 export interface AttachProjectDocumentInput {
   project_id: number
-  expense_id: number
+  expense_id: number | null
+  correction_id: number | null
   /** Absolute path of a file already selected by the user in the renderer. */
   source_path: string
 }
+
+export type ProjectExpenseType = 'supply' | 'third_party' | 'subscription' | 'documentation'
 
 export interface ProjectExpense {
   id: number
   project_id: number
   expense_date: string
-  expense_type: 'supply' | 'third_party'
+  expense_type: ProjectExpenseType
   description: string
   justification: string
   amount: number
   third_party_name: string | null
+  service_name: string | null
   created_at: string
   updated_at: string
 }
@@ -135,11 +149,12 @@ export interface ProjectExpense {
 export interface ProjectExpenseInput {
   project_id: number
   expense_date: string
-  expense_type: 'supply' | 'third_party'
+  expense_type: ProjectExpenseType
   description: string
   justification: string
   amount: number
   third_party_name: string | null
+  service_name: string | null
 }
 
 export interface UpdateProjectExpenseInput extends ProjectExpenseInput {
@@ -218,11 +233,15 @@ export interface DeleteCollaboratorTaskInput {
 
 export type ProjectReferenceKind = 'document' | 'link'
 
+export type ProjectReferenceCategory = 'burocratico' | 'desenvolvimento' | 'design'
+
 export interface ProjectReference {
   id: number
   project_id: number
   kind: ProjectReferenceKind
+  category: ProjectReferenceCategory
   title: string
+  description: string
   url: string | null
   original_name: string | null
   mime_type: string | null
@@ -232,18 +251,24 @@ export interface ProjectReference {
 
 export interface CreateProjectReferenceLinkInput {
   project_id: number
+  category: ProjectReferenceCategory
   title: string
+  description: string
   url: string
 }
 
 export interface CreateProjectReferenceDocumentInput {
   project_id: number
+  category: ProjectReferenceCategory
   title: string
+  description: string
 }
 
 export interface AttachProjectReferenceDocumentInput {
   project_id: number
+  category: ProjectReferenceCategory
   title: string
+  description: string
   /** Absolute path of a file already selected by the user in the renderer. */
   source_path: string
 }
@@ -256,7 +281,9 @@ export interface DeleteProjectReferenceInput {
 export interface UpdateProjectReferenceInput {
   id: number
   project_id: number
+  category: ProjectReferenceCategory
   title: string
+  description: string
   url: string | null
 }
 
@@ -292,6 +319,40 @@ export interface DeleteBureaucraticStepInput {
   project_id: number
 }
 
+// ─── Correction Records (program fixes) ────────────────────────────────────
+
+export type CorrectionStage = 'identificada' | 'em_correcao' | 'validada' | 'concluida'
+
+export interface CorrectionRecord {
+  id: number
+  project_id: number
+  correction_date: string
+  correction_time: string | null
+  stage: CorrectionStage
+  title: string
+  description: string
+  created_at: string
+  updated_at: string
+}
+
+export interface CorrectionRecordInput {
+  project_id: number
+  correction_date: string
+  correction_time: string | null
+  stage: CorrectionStage
+  title: string
+  description: string
+}
+
+export interface UpdateCorrectionRecordInput extends CorrectionRecordInput {
+  id: number
+}
+
+export interface DeleteCorrectionRecordInput {
+  id: number
+  project_id: number
+}
+
 export interface ProjectWorkspaceApi {
   team: {
     list: (projectId: number) => Promise<ProjectCollaborator[]>
@@ -315,6 +376,7 @@ export interface ProjectWorkspaceApi {
   documents: {
     list: (projectId: number) => Promise<ProjectDocument[]>
     listByExpense: (projectId: number, expenseId: number) => Promise<ProjectDocument[]>
+    listByCorrection: (projectId: number, correctionId: number) => Promise<ProjectDocument[]>
     upload: (input: UploadProjectDocumentInput) => Promise<ProjectDocument[]>
     attach: (input: AttachProjectDocumentInput) => Promise<ProjectDocument>
     delete: (input: DeleteProjectDocumentInput) => Promise<void>
@@ -352,5 +414,11 @@ export interface ProjectWorkspaceApi {
     create: (input: BureaucraticStepInput) => Promise<BureaucraticStep>
     update: (input: UpdateBureaucraticStepInput) => Promise<BureaucraticStep>
     delete: (input: DeleteBureaucraticStepInput) => Promise<void>
+  }
+  corrections: {
+    list: (projectId: number) => Promise<CorrectionRecord[]>
+    create: (input: CorrectionRecordInput) => Promise<CorrectionRecord>
+    update: (input: UpdateCorrectionRecordInput) => Promise<CorrectionRecord>
+    delete: (input: DeleteCorrectionRecordInput) => Promise<void>
   }
 }

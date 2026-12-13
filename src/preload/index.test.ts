@@ -59,6 +59,44 @@ describe('preload api guards', () => {
     await expect(api.globalSearch('motor')).resolves.toMatchObject({ projects: [] })
   })
 
+  it('keeps legacy references without a category and defaults them to development', async () => {
+    holder.invoke.mockResolvedValue([
+      {
+        id: 1,
+        project_id: 1,
+        kind: 'document',
+        title: 'Petição antiga',
+        description: '',
+        url: null,
+        original_name: 'peticao.pdf',
+        mime_type: 'application/pdf',
+        file_size: 42,
+        created_at: '2026-01-10 09:00:00'
+      },
+      {
+        id: 2,
+        project_id: 1,
+        kind: 'link',
+        category: 'categoria-desconhecida',
+        title: 'Link antigo',
+        description: '',
+        url: 'https://example.com/antigo',
+        original_name: null,
+        mime_type: null,
+        file_size: null,
+        created_at: '2026-01-10 09:00:00'
+      }
+    ])
+
+    const references = await api.projectWorkspace.references.list(1)
+
+    expect(references).toHaveLength(2)
+    expect(references.map((reference) => reference.category)).toEqual([
+      'desenvolvimento',
+      'desenvolvimento'
+    ])
+  })
+
   it('rejects malformed api settings status responses', async () => {
     holder.invoke.mockResolvedValue({
       serpApi: { configured: true, valid: true },

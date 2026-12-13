@@ -53,8 +53,8 @@ export function registerProjectDocumentHandlers(database: Database.Database): vo
     return database
       .prepare<[number], ProjectDocumentListRow>(
         `SELECT d.id, d.project_id, d.collaborator_id, c.name AS collaborator_name,
-                d.daily_activity_id, d.expense_id, d.original_name, d.mime_type,
-                d.file_size, d.uploaded_at
+                d.daily_activity_id, d.expense_id, d.correction_id, d.original_name,
+                d.mime_type, d.file_size, d.uploaded_at
          FROM project_documents d
          LEFT JOIN collaborators c ON c.id = d.collaborator_id
          WHERE d.project_id = ?
@@ -76,8 +76,8 @@ export function registerProjectDocumentHandlers(database: Database.Database): vo
       return database
         .prepare<[number, number], ProjectDocumentListRow>(
           `SELECT d.id, d.project_id, d.collaborator_id, c.name AS collaborator_name,
-                  d.daily_activity_id, d.expense_id, d.original_name, d.mime_type,
-                  d.file_size, d.uploaded_at
+                  d.daily_activity_id, d.expense_id, d.correction_id, d.original_name,
+                  d.mime_type, d.file_size, d.uploaded_at
            FROM project_documents d
            LEFT JOIN collaborators c ON c.id = d.collaborator_id
            WHERE d.expense_id = ? AND d.project_id = ?
@@ -85,6 +85,30 @@ export function registerProjectDocumentHandlers(database: Database.Database): vo
            LIMIT 2000`
         )
         .all(input.expense_id as number, input.project_id as number)
+    }
+  )
+
+  ipcMain.handle(
+    'project-documents:list-by-correction',
+    (_event, value: unknown): ProjectDocument[] => {
+      const input = asRecord(value)
+      if (!input || !isPositiveId(input.project_id) || !isPositiveId(input.correction_id)) {
+        throw new Error('Os identificadores são inválidos.')
+      }
+
+      assertProjectExists(database, input.project_id as number)
+      return database
+        .prepare<[number, number], ProjectDocumentListRow>(
+          `SELECT d.id, d.project_id, d.collaborator_id, c.name AS collaborator_name,
+                  d.daily_activity_id, d.expense_id, d.correction_id, d.original_name,
+                  d.mime_type, d.file_size, d.uploaded_at
+           FROM project_documents d
+           LEFT JOIN collaborators c ON c.id = d.collaborator_id
+           WHERE d.correction_id = ? AND d.project_id = ?
+           ORDER BY d.uploaded_at ASC, d.id ASC
+           LIMIT 2000`
+        )
+        .all(input.correction_id as number, input.project_id as number)
     }
   )
 
@@ -104,6 +128,10 @@ export function registerProjectDocumentHandlers(database: Database.Database): vo
 
       if (value.expense_id !== null) {
         assertExpenseBelongsToProject(database, value.project_id, value.expense_id)
+      }
+
+      if ((value.correction_id ?? null) !== null) {
+        assertCorrectionBelongsToProject(database, value.project_id, value.correction_id as number)
       }
 
       const result = await dialog.showOpenDialog({
@@ -158,13 +186,24 @@ export function registerProjectDocumentHandlers(database: Database.Database): vo
       }
 
       assertProjectExists(database, value.project_id)
-      assertExpenseBelongsToProject(database, value.project_id, value.expense_id)
+      const expenseId = value.expense_id ?? null
+      const correctionId = value.correction_id ?? null
+      if ((expenseId === null) === (correctionId === null)) {
+        throw new Error('Informe uma despesa ou um registro de correção para anexar o arquivo.')
+      }
+      if (expenseId !== null) {
+        assertExpenseBelongsToProject(database, value.project_id, expenseId)
+      }
+      if (correctionId !== null) {
+        assertCorrectionBelongsToProject(database, value.project_id, correctionId)
+      }
 
       return storeProjectDocument(database, value.source_path, {
         project_id: value.project_id,
         collaborator_id: null,
         daily_activity_id: null,
-        expense_id: value.expense_id
+        expense_id: expenseId,
+        correction_id: correctionId
       })
     }
   )
@@ -178,7 +217,7 @@ export function registerProjectDocumentHandlers(database: Database.Database): vo
     const document = database
       .prepare<[number, number], ProjectDocumentRow>(
         `SELECT id, project_id, collaborator_id, NULL AS collaborator_name,
-                  daily_activity_id, expense_id, original_name, storage_path,
+                  daily_activity_id, expense_id, correction_id, original_name, storage_path,
                   mime_type, file_size, uploaded_at
            FROM project_documents WHERE id = ? AND project_id = ?`
       )
@@ -226,7 +265,7 @@ export function registerProjectDocumentHandlers(database: Database.Database): vo
     const document = database
       .prepare<[number], ProjectDocumentRow>(
         `SELECT id, project_id, collaborator_id, NULL AS collaborator_name,
-                daily_activity_id, expense_id, original_name, storage_path,
+                daily_activity_id, expense_id, correction_id, original_name, storage_path,
                 mime_type, file_size, uploaded_at
          FROM project_documents WHERE id = ?`
       )
@@ -292,6 +331,19 @@ function assertDailyActivityBelongsToProject(
   if (!activity) throw new Error('A atividade selecionada não pertence a este projeto.')
 }
 
+function assertCorrectionBelongsToProject(
+  database: Database.Database,
+  projectId: number,
+  correctionId: number
+): void {
+  const record = database
+    .prepare<[number, number], { id: number }>(
+      'SELECT id FROM correction_records WHERE id = ? AND project_id = ?'
+    )
+    .get(correctionId, projectId)
+  if (!record) throw new Error('O registro de correção não foi encontrado neste projeto.')
+}
+
 function assertExpenseBelongsToProject(
   database: Database.Database,
   projectId: number,
@@ -352,18 +404,29 @@ async function storeProjectDocumentWithPath(
   try {
     const insertResult = database
       .prepare<
-        [number, number | null, number | null, number | null, string, string, string, number]
+        [
+          number,
+          number | null,
+          number | null,
+          number | null,
+          number | null,
+          string,
+          string,
+          string,
+          number
+        ]
       >(
         `INSERT INTO project_documents
-           (project_id, collaborator_id, daily_activity_id, expense_id,
+           (project_id, collaborator_id, daily_activity_id, expense_id, correction_id,
             original_name, storage_path, mime_type, file_size)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         input.project_id,
         input.collaborator_id,
         input.daily_activity_id,
         input.expense_id,
+        input.correction_id ?? null,
         originalName,
         storagePath,
         getMimeType(fileExtension),
@@ -387,13 +450,18 @@ async function storeProjectDocumentWithPath(
   }
 }
 
+function isOptionalPositiveId(value: unknown): boolean {
+  return value === undefined || value === null || isPositiveId(value)
+}
+
 function isAttachProjectDocumentInput(value: unknown): value is AttachProjectDocumentInput {
   const input = asRecord(value)
   if (!input) return false
 
   return (
     isPositiveId(input.project_id) &&
-    isPositiveId(input.expense_id) &&
+    isOptionalPositiveId(input.expense_id) &&
+    isOptionalPositiveId(input.correction_id) &&
     typeof input.source_path === 'string' &&
     input.source_path.trim() !== ''
   )
@@ -405,9 +473,10 @@ function isUploadProjectDocumentInput(value: unknown): value is UploadProjectDoc
 
   return (
     isPositiveId(input.project_id) &&
-    (input.collaborator_id === null || isPositiveId(input.collaborator_id)) &&
-    (input.daily_activity_id === null || isPositiveId(input.daily_activity_id)) &&
-    (input.expense_id === null || isPositiveId(input.expense_id))
+    isOptionalPositiveId(input.collaborator_id) &&
+    isOptionalPositiveId(input.daily_activity_id) &&
+    isOptionalPositiveId(input.expense_id) &&
+    isOptionalPositiveId(input.correction_id)
   )
 }
 
@@ -415,8 +484,8 @@ function getProjectDocument(database: Database.Database, documentId: number): Pr
   const document = database
     .prepare<[number], ProjectDocument>(
       `SELECT d.id, d.project_id, d.collaborator_id, c.name AS collaborator_name,
-              d.daily_activity_id, d.expense_id, d.original_name, d.mime_type,
-              d.file_size, d.uploaded_at
+              d.daily_activity_id, d.expense_id, d.correction_id, d.original_name,
+              d.mime_type, d.file_size, d.uploaded_at
        FROM project_documents d
        LEFT JOIN collaborators c ON c.id = d.collaborator_id
        WHERE d.id = ?`

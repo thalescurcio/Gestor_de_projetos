@@ -5,8 +5,15 @@ import type {
   CreateProjectReferenceLinkInput,
   DeleteProjectReferenceInput,
   ProjectReference,
+  ProjectReferenceCategory,
   UpdateProjectReferenceInput
 } from '../../../../shared/project-workspace'
+import {
+  groupReferencesByCategory,
+  normalizeProjectReferenceCategory,
+  projectReferenceCategories,
+  projectReferenceCategoryLabels
+} from '../../utils/document-references'
 import { getFileExtension, maximumExpenseDocumentSizeBytes } from '../../utils/expense-document'
 import { ConfirmDialog } from '../ConfirmDialog'
 
@@ -82,17 +89,24 @@ export function ProjectDocumentsTab({
   highlightedItemId = null
 }: ProjectDocumentsTabProps): React.JSX.Element {
   const [title, setTitle] = useState('')
+  const [category, setCategory] = useState<ProjectReferenceCategory>('desenvolvimento')
+  const [description, setDescription] = useState('')
   const [stagedFiles, setStagedFiles] = useState<File[]>([])
   const [isDragOver, setIsDragOver] = useState(false)
   const [isAttaching, setIsAttaching] = useState(false)
   const [linkTitle, setLinkTitle] = useState('')
+  const [linkCategory, setLinkCategory] = useState<ProjectReferenceCategory>('desenvolvimento')
+  const [linkDescription, setLinkDescription] = useState('')
   const [linkUrl, setLinkUrl] = useState('')
   const [isAddingLink, setIsAddingLink] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
+  const [categoryFilter, setCategoryFilter] = useState<'all' | ProjectReferenceCategory>('all')
   const [error, setError] = useState<string | null>(null)
   const [referenceToDelete, setReferenceToDelete] = useState<ProjectReference | null>(null)
   const [editingReference, setEditingReference] = useState<ProjectReference | null>(null)
   const [editTitle, setEditTitle] = useState('')
+  const [editCategory, setEditCategory] = useState<ProjectReferenceCategory>('desenvolvimento')
+  const [editDescription, setEditDescription] = useState('')
   const [editUrl, setEditUrl] = useState('')
   const [editError, setEditError] = useState<string | null>(null)
   const [isSavingEdit, setIsSavingEdit] = useState(false)
@@ -100,8 +114,36 @@ export function ProjectDocumentsTab({
   function openEditReference(reference: ProjectReference): void {
     setEditingReference(reference)
     setEditTitle(reference.title)
+    setEditCategory(normalizeProjectReferenceCategory(reference.category))
+    setEditDescription(reference.description ?? '')
     setEditUrl(reference.url ?? '')
     setEditError(null)
+  }
+
+  function renderCategoryListbox(
+    id: string,
+    label: string,
+    value: ProjectReferenceCategory,
+    onChange: (value: ProjectReferenceCategory) => void,
+    disabled: boolean
+  ): React.JSX.Element {
+    return (
+      <div className="form-field">
+        <label htmlFor={id}>{label}</label>
+        <select
+          id={id}
+          value={value}
+          onChange={(event) => onChange(event.target.value as ProjectReferenceCategory)}
+          disabled={disabled}
+        >
+          {projectReferenceCategories.map((categoryOption) => (
+            <option key={categoryOption} value={categoryOption}>
+              {projectReferenceCategoryLabels[categoryOption]}
+            </option>
+          ))}
+        </select>
+      </div>
+    )
   }
 
   async function handleSaveReferenceEdit(event: React.FormEvent<HTMLFormElement>): Promise<void> {
@@ -117,7 +159,9 @@ export function ProjectDocumentsTab({
       await onUpdate({
         id: editingReference.id,
         project_id: projectId,
+        category: editCategory,
         title: editTitle,
+        description: editDescription.trim(),
         url: editingReference.kind === 'link' ? editUrl : null
       })
       setEditingReference(null)
@@ -133,13 +177,25 @@ export function ProjectDocumentsTab({
 
   const filteredReferences = useMemo(() => {
     const term = normalizeSearchText(searchTerm.trim())
-    if (!term) return references
-    return references.filter((reference) =>
-      normalizeSearchText(
-        `${reference.title} ${reference.original_name ?? ''} ${reference.url ?? ''}`
+    return references.filter((reference) => {
+      if (
+        categoryFilter !== 'all' &&
+        normalizeProjectReferenceCategory(reference.category) !== categoryFilter
+      )
+        return false
+      if (!term) return true
+      return normalizeSearchText(
+        `${reference.title} ${reference.description ?? ''} ${reference.original_name ?? ''} ${
+          reference.url ?? ''
+        } ${projectReferenceCategoryLabels[normalizeProjectReferenceCategory(reference.category)]}`
       ).includes(term)
-    )
-  }, [references, searchTerm])
+    })
+  }, [references, searchTerm, categoryFilter])
+
+  const groupedReferences = useMemo(
+    () => groupReferencesByCategory(filteredReferences),
+    [filteredReferences]
+  )
 
   function handleStagedFiles(files: File[]): void {
     setError(null)
@@ -177,7 +233,9 @@ export function ProjectDocumentsTab({
           if (sourcePath === '') throw new Error('caminho do arquivo não disponível')
           await onAttachDocument({
             project_id: projectId,
+            category,
             title: getStagedFileTitle(file),
+            description: description.trim(),
             source_path: sourcePath
           })
         } catch {
@@ -189,6 +247,7 @@ export function ProjectDocumentsTab({
       setStagedFiles(failedFiles)
       if (failedFiles.length === 0) {
         setTitle('')
+        setDescription('')
       } else {
         setError(
           `Não foi possível anexar: ${failedNames.join(', ')}. Confira os arquivos e tente novamente.`
@@ -213,8 +272,15 @@ export function ProjectDocumentsTab({
 
     setIsAddingLink(true)
     try {
-      await onAddLink({ project_id: projectId, title: linkTitle.trim(), url: linkUrl.trim() })
+      await onAddLink({
+        project_id: projectId,
+        category: linkCategory,
+        title: linkTitle.trim(),
+        description: linkDescription.trim(),
+        url: linkUrl.trim()
+      })
       setLinkTitle('')
+      setLinkDescription('')
       setLinkUrl('')
     } catch (cause) {
       setError(getErrorMessage(cause, 'Não foi possível adicionar o link.'))
@@ -264,6 +330,24 @@ export function ProjectDocumentsTab({
             value={title}
             onChange={(event) => setTitle(event.target.value)}
             placeholder="Ex.: Contrato, manual, planilha de custos — padrão: nome do arquivo"
+            disabled={isAttaching}
+          />
+        </div>
+        {renderCategoryListbox(
+          'project-document-category',
+          'Categoria',
+          category,
+          setCategory,
+          isAttaching
+        )}
+        <div className="form-field">
+          <label htmlFor="project-document-description">Descrição do documento (opcional)</label>
+          <textarea
+            id="project-document-description"
+            rows={3}
+            value={description}
+            onChange={(event) => setDescription(event.target.value)}
+            placeholder="Ex.: Petição de restauração do depósito INPI nº BR 10 2022 026425 2"
             disabled={isAttaching}
           />
         </div>
@@ -378,6 +462,24 @@ export function ProjectDocumentsTab({
               disabled={isAddingLink}
             />
           </div>
+          <div className="form-field">
+            <label htmlFor="project-document-link-description">Descrição (opcional)</label>
+            <input
+              id="project-document-link-description"
+              type="text"
+              value={linkDescription}
+              onChange={(event) => setLinkDescription(event.target.value)}
+              placeholder="Ex.: Pasta compartilhada do projeto"
+              disabled={isAddingLink}
+            />
+          </div>
+          {renderCategoryListbox(
+            'project-document-link-category',
+            'Categoria',
+            linkCategory,
+            setLinkCategory,
+            isAddingLink
+          )}
         </div>
         <div className="workspace-form-actions">
           <button className="secondary-button" type="submit" disabled={isAddingLink}>
@@ -414,6 +516,26 @@ export function ProjectDocumentsTab({
                 />
               </div>
             )}
+            {renderCategoryListbox(
+              'project-document-edit-category',
+              'Categoria',
+              editCategory,
+              setEditCategory,
+              isSavingEdit
+            )}
+            <div className="form-field">
+              <label htmlFor="project-document-edit-description">
+                Descrição do documento (opcional)
+              </label>
+              <textarea
+                id="project-document-edit-description"
+                rows={3}
+                value={editDescription}
+                onChange={(event) => setEditDescription(event.target.value)}
+                placeholder="Descreva o que é este documento..."
+                disabled={isSavingEdit}
+              />
+            </div>
           </div>
           {editError && (
             <p className="form-error" role="alert">
@@ -437,15 +559,40 @@ export function ProjectDocumentsTab({
       )}
 
       {references.length > 0 && (
-        <div className="form-field project-documents-search">
-          <label htmlFor="project-document-search">Buscar documento</label>
-          <input
-            id="project-document-search"
-            type="search"
-            value={searchTerm}
-            onChange={(event) => setSearchTerm(event.target.value)}
-            placeholder="Filtrar por título, nome do arquivo ou URL..."
-          />
+        <div className="workspace-form-grid project-documents-filters">
+          <div className="form-field">
+            <label htmlFor="project-document-search">Buscar documento</label>
+            <input
+              id="project-document-search"
+              type="search"
+              value={searchTerm}
+              onChange={(event) => setSearchTerm(event.target.value)}
+              placeholder="Filtrar por título, descrição, nome do arquivo ou URL..."
+            />
+          </div>
+          <div className="form-field">
+            <label htmlFor="project-document-category-filter">Categoria</label>
+            <select
+              id="project-document-category-filter"
+              value={categoryFilter}
+              onChange={(event) => {
+                const value = event.target.value
+                if (
+                  value === 'all' ||
+                  projectReferenceCategories.includes(value as ProjectReferenceCategory)
+                ) {
+                  setCategoryFilter(value as 'all' | ProjectReferenceCategory)
+                }
+              }}
+            >
+              <option value="all">Todas as categorias</option>
+              {projectReferenceCategories.map((categoryOption) => (
+                <option key={categoryOption} value={categoryOption}>
+                  {projectReferenceCategoryLabels[categoryOption]}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
       )}
 
@@ -454,59 +601,80 @@ export function ProjectDocumentsTab({
       ) : filteredReferences.length === 0 ? (
         <p className="notice empty-notice">Nenhum documento encontrado para esta busca.</p>
       ) : (
-        <ul className="document-list project-documents-list">
-          {filteredReferences.map((reference) => (
-            <li
-              key={reference.id}
-              id={
-                highlightedItemId === reference.id ? `highlighted-item-${reference.id}` : undefined
-              }
-              className={highlightedItemId === reference.id ? 'is-highlighted' : undefined}
-            >
-              <div>
-                <strong>{reference.title}</strong>
+        <div className="project-documents-groups">
+          {groupedReferences.map((group) => (
+            <section key={group.category} aria-label={group.label}>
+              <h4 className="project-documents-group-heading">
+                {group.label}
                 <span>
-                  {reference.kind === 'link' ? 'Link' : 'Documento'}
-                  {reference.kind === 'document' && reference.original_name
-                    ? ` · ${reference.original_name}`
-                    : ''}
-                  {reference.kind === 'link' && reference.url ? ` · ${reference.url}` : ''} ·{' '}
-                  {formatTimestampBR(reference.created_at)}
-                  {reference.file_size !== null ? ` · ${formatFileSize(reference.file_size)}` : ''}
+                  {' · '}
+                  {group.references.length}{' '}
+                  {group.references.length === 1 ? 'documento' : 'documentos'}
                 </span>
-              </div>
-              <div className="document-actions">
-                <button
-                  className="secondary-button"
-                  type="button"
-                  onClick={() => void handleOpenReference(reference)}
-                  aria-label={`Abrir: ${reference.title}`}
-                >
-                  Abrir
-                </button>
-                <button
-                  className="secondary-button"
-                  type="button"
-                  aria-label={`Editar: ${reference.title}`}
-                  onClick={() => openEditReference(reference)}
-                >
-                  Editar
-                </button>
-                <button
-                  className="danger-button"
-                  type="button"
-                  aria-label={`Remover: ${reference.title}`}
-                  onClick={() => {
-                    setDeleteError(null)
-                    setReferenceToDelete(reference)
-                  }}
-                >
-                  Remover
-                </button>
-              </div>
-            </li>
+              </h4>
+              <ul className="document-list project-documents-list">
+                {group.references.map((reference) => (
+                  <li
+                    key={reference.id}
+                    id={
+                      highlightedItemId === reference.id
+                        ? `highlighted-item-${reference.id}`
+                        : undefined
+                    }
+                    className={highlightedItemId === reference.id ? 'is-highlighted' : undefined}
+                  >
+                    <div>
+                      <strong>{reference.title}</strong>
+                      <span>
+                        {reference.kind === 'link' ? 'Link' : 'Documento'} · {group.label}
+                        {reference.kind === 'document' && reference.original_name
+                          ? ` · ${reference.original_name}`
+                          : ''}
+                        {reference.kind === 'link' && reference.url ? ` · ${reference.url}` : ''} ·{' '}
+                        {formatTimestampBR(reference.created_at)}
+                        {reference.file_size !== null
+                          ? ` · ${formatFileSize(reference.file_size)}`
+                          : ''}
+                      </span>
+                      {reference.description && (
+                        <span className="document-description">{reference.description}</span>
+                      )}
+                    </div>
+                    <div className="document-actions">
+                      <button
+                        className="secondary-button"
+                        type="button"
+                        onClick={() => void handleOpenReference(reference)}
+                        aria-label={`Abrir: ${reference.title}`}
+                      >
+                        Abrir
+                      </button>
+                      <button
+                        className="secondary-button"
+                        type="button"
+                        aria-label={`Editar: ${reference.title}`}
+                        onClick={() => openEditReference(reference)}
+                      >
+                        Editar
+                      </button>
+                      <button
+                        className="danger-button"
+                        type="button"
+                        aria-label={`Remover: ${reference.title}`}
+                        onClick={() => {
+                          setDeleteError(null)
+                          setReferenceToDelete(reference)
+                        }}
+                      >
+                        Remover
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
           ))}
-        </ul>
+        </div>
       )}
 
       <p className="notice project-documents-footnote">

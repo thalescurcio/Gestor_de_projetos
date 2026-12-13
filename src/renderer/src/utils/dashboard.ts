@@ -6,7 +6,8 @@ import type {
   ProjectEvent,
   ProjectExpense
 } from '../../../shared/project-workspace'
-import { roundCurrency } from './formatters'
+import { expandExpenseOccurrences } from '../../../shared/subscription'
+import { getTodayIsoDate, parseTimeToMinutes, roundCurrency } from './formatters'
 
 export interface MonthlyExpenseTotal {
   month: string
@@ -39,10 +40,77 @@ function groupAmountsByMonth(
   })).sort((left, right) => left.month.localeCompare(right.month))
 }
 
-export function getMonthlyExpenseTotals(expenses: ProjectExpense[]): MonthlyExpenseTotal[] {
+export function getMonthlyExpenseTotals(
+  expenses: ProjectExpense[],
+  throughDate: string = getTodayIsoDate()
+): MonthlyExpenseTotal[] {
   return groupAmountsByMonth(
-    expenses.map((expense) => ({ date: expense.expense_date, amount: expense.amount }))
+    expenses.flatMap((expense) =>
+      expandExpenseOccurrences(expense, throughDate).map((occurrence) => ({
+        date: occurrence.expense_date,
+        amount: occurrence.amount
+      }))
+    )
   )
+}
+
+export function getExpandedExpenseTotal(
+  expenses: ProjectExpense[],
+  throughDate: string = getTodayIsoDate()
+): number {
+  return roundCurrency(
+    expenses.reduce(
+      (total, expense) =>
+        total +
+        expandExpenseOccurrences(expense, throughDate).reduce(
+          (subtotal, occurrence) => subtotal + occurrence.amount,
+          0
+        ),
+      0
+    )
+  )
+}
+
+/**
+ * Project (calendar) hours: intervals on the same day are merged, so
+ * collaborators working simultaneously count once towards the project
+ * total. Activities without a time range fall back to their declared
+ * hours. Per-collaborator totals remain in getCollaboratorLaborTotals.
+ */
+export function getProjectHoursWorked(activities: DailyActivity[]): number {
+  const intervalsByDate = new Map<string, Array<[number, number]>>()
+  let untimedMinutes = 0
+
+  for (const activity of activities) {
+    const start = parseTimeToMinutes(activity.start_time)
+    const end = parseTimeToMinutes(activity.end_time)
+    if (start !== null && end !== null && end > start) {
+      const intervals = intervalsByDate.get(activity.activity_date) ?? []
+      intervals.push([start, end])
+      intervalsByDate.set(activity.activity_date, intervals)
+    } else {
+      untimedMinutes += activity.hours_worked * 60
+    }
+  }
+
+  let totalMinutes = untimedMinutes
+  for (const intervals of intervalsByDate.values()) {
+    const sorted = [...intervals].sort((a, b) => a[0] - b[0] || a[1] - b[1])
+    let mergedStart = sorted[0]?.[0] ?? 0
+    let mergedEnd = sorted[0]?.[1] ?? 0
+    for (const [start, end] of sorted.slice(1)) {
+      if (start <= mergedEnd) {
+        mergedEnd = Math.max(mergedEnd, end)
+      } else {
+        totalMinutes += mergedEnd - mergedStart
+        mergedStart = start
+        mergedEnd = end
+      }
+    }
+    totalMinutes += mergedEnd - mergedStart
+  }
+
+  return roundCurrency(totalMinutes / 60)
 }
 
 export function getMonthlyLaborTotals(activities: DailyActivity[]): MonthlyLaborTotal[] {

@@ -476,14 +476,22 @@ body {
 
 .table-actions {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
 }
 
 .table-actions > button {
+  flex-shrink: 0;
   padding: 0 10px;
   white-space: nowrap;
+}
+
+.form-hint {
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.55;
 }
 
 /* ─── Panel ──────────────────────────────────────────────────────────── */
@@ -1152,6 +1160,66 @@ tbody td {
   overflow-wrap: anywhere;
 }
 
+/* ─── Corrections ──────────────────────────────────────────────────────── */
+.correction-date-heading {
+  padding: 16px 22px 0;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.correction-date-heading span {
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.correction-heading-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 12px;
+}
+
+.correction-stage {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.correction-stage.is-identificada {
+  color: #92400e;
+  background: #fef3c7;
+}
+
+.correction-stage.is-em_correcao {
+  color: #1e40af;
+  background: #dbeafe;
+}
+
+.correction-stage.is-validada {
+  color: #5b21b6;
+  background: #ede9fe;
+}
+
+.correction-stage.is-concluida {
+  color: #166534;
+  background: #dcfce7;
+}
+
+.correction-attachments-toggle {
+  margin-top: 14px;
+}
+
+.correction-documents {
+  margin-top: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
 /* ─── Daily Log ──────────────────────────────────────────────────────── */
 .daily-log-sections {
   display: grid;
@@ -1279,8 +1347,26 @@ tbody td {
 
 .document-actions {
   display: flex;
+  flex-wrap: nowrap;
   flex-shrink: 0;
+  align-items: center;
+  justify-content: flex-end;
   gap: 8px;
+}
+
+.document-actions > button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.document-description {
+  display: block;
+  margin-top: 3px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+  white-space: pre-wrap;
 }
 
 /* ─── Expenses ───────────────────────────────────────────────────────── */
@@ -1347,6 +1433,23 @@ tbody td {
 
 .project-documents-search {
   padding: 16px 22px 0;
+}
+
+.project-documents-filters {
+  padding: 16px 22px 0;
+}
+
+.project-documents-group-heading {
+  padding: 18px 22px 0;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.project-documents-group-heading span {
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 500;
 }
 
 .project-documents-list {
@@ -1912,6 +2015,28 @@ tbody td {
   color: #1d4ed8;
 }
 
+.project-dashboard-hours-by-collaborator {
+  display: grid;
+  gap: 4px;
+  padding: 0;
+  margin: 10px 0 0;
+  list-style: none;
+}
+
+.project-dashboard-hours-by-collaborator li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: #1e3a8a;
+  font-size: 12px;
+}
+
+.project-dashboard-hours-by-collaborator strong {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .project-dashboard-charts {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2413,6 +2538,42 @@ tbody td {
   border-color: var(--success-border);
   color: var(--success);
   background: var(--success-soft);
+}
+
+.agenda-event-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.agenda-event-status.is-current {
+  border-color: var(--success-border);
+  color: var(--success);
+  background: var(--success-soft);
+}
+
+.agenda-event-status.is-upcoming {
+  border-color: var(--accent-soft-border);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.agenda-event-status.is-past {
+  border-color: var(--border);
+  color: var(--text-muted);
+  background: var(--surface-muted);
+}
+
+.agenda-events-section-count {
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 500;
 }
 
 .agenda-event-content {

@@ -9,14 +9,20 @@ import type {
 } from '../../../shared/project-workspace'
 import {
   getCollaboratorLaborTotals,
+  getExpandedExpenseTotal,
   getMonthlyExpenseTotals,
   getMonthlyLaborTotals,
   getOverdueBureaucraticSteps,
   getOverdueTasks,
+  getProjectHoursWorked,
   getUpcomingEvents
 } from './dashboard'
 
-function createExpense(expense_date: string, amount: number): ProjectExpense {
+function createExpense(
+  expense_date: string,
+  amount: number,
+  overrides: Partial<ProjectExpense> = {}
+): ProjectExpense {
   return {
     id: 1,
     project_id: 1,
@@ -25,9 +31,11 @@ function createExpense(expense_date: string, amount: number): ProjectExpense {
     description: 'Material',
     justification: '',
     amount,
-    third_party_name: null,
     created_at: expense_date,
-    updated_at: expense_date
+    updated_at: expense_date,
+    ...overrides,
+    third_party_name: overrides.third_party_name ?? null,
+    service_name: overrides.service_name ?? null
   }
 }
 
@@ -48,6 +56,36 @@ describe('getMonthlyExpenseTotals', () => {
   it('returns no chart data when there are no expenses', () => {
     expect(getMonthlyExpenseTotals([])).toEqual([])
   })
+
+  it('expands a monthly subscription from its first charge through the given month', () => {
+    const subscription = createExpense('2026-01-10', 50, {
+      expense_type: 'subscription',
+      service_name: 'Google Workspace',
+      description: 'Assinatura mensal'
+    })
+
+    expect(getMonthlyExpenseTotals([subscription], '2026-03-31')).toEqual([
+      { month: '2026-01', label: 'jan/26', amount: 50 },
+      { month: '2026-02', label: 'fev/26', amount: 50 },
+      { month: '2026-03', label: 'mar/26', amount: 50 }
+    ])
+    expect(getExpandedExpenseTotal([subscription], '2026-03-31')).toBe(150)
+  })
+
+  it('counts a future subscription once, in its first charge month', () => {
+    const subscription = createExpense('2027-01-10', 50, {
+      expense_type: 'subscription',
+      service_name: 'Domínio'
+    })
+
+    expect(getMonthlyExpenseTotals([subscription], '2026-03-31')).toEqual([
+      { month: '2027-01', label: 'jan/27', amount: 50 }
+    ])
+  })
+
+  it('does not expand non-subscription expenses', () => {
+    expect(getExpandedExpenseTotal([createExpense('2026-01-10', 80)], '2026-12-31')).toBe(80)
+  })
 })
 
 function createActivity(overrides: Partial<DailyActivity>): DailyActivity {
@@ -63,7 +101,9 @@ function createActivity(overrides: Partial<DailyActivity>): DailyActivity {
     total_payment: 100,
     created_at: '2026-01-10 09:00:00',
     updated_at: '2026-01-10 09:00:00',
-    ...overrides
+    ...overrides,
+    start_time: overrides.start_time ?? null,
+    end_time: overrides.end_time ?? null
   }
 }
 
@@ -122,6 +162,98 @@ describe('getCollaboratorLaborTotals', () => {
       { collaboratorId: 30, name: 'Carla Reis', hours: 0, payment: 0 },
       { collaboratorId: null, name: 'Projeto', hours: 1, payment: 0 }
     ])
+  })
+})
+
+describe('getProjectHoursWorked', () => {
+  it('counts collaborators working at the same time on the same day only once', () => {
+    expect(
+      getProjectHoursWorked([
+        createActivity({
+          activity_date: '2026-01-10',
+          start_time: '14:00',
+          end_time: '19:00',
+          hours_worked: 5
+        }),
+        createActivity({
+          id: 2,
+          collaborator_id: 20,
+          collaborator_name: 'Bruno Lima',
+          activity_date: '2026-01-10',
+          start_time: '14:00',
+          end_time: '19:00',
+          hours_worked: 5
+        })
+      ])
+    ).toBe(5)
+  })
+
+  it('sums distinct schedules on the same day', () => {
+    expect(
+      getProjectHoursWorked([
+        createActivity({
+          activity_date: '2026-01-10',
+          start_time: '09:00',
+          end_time: '11:00',
+          hours_worked: 2
+        }),
+        createActivity({
+          id: 2,
+          collaborator_id: 20,
+          collaborator_name: 'Bruno Lima',
+          activity_date: '2026-01-10',
+          start_time: '14:00',
+          end_time: '16:00',
+          hours_worked: 2
+        })
+      ])
+    ).toBe(4)
+  })
+
+  it('merges partially overlapping intervals and keeps other days separate', () => {
+    expect(
+      getProjectHoursWorked([
+        createActivity({
+          activity_date: '2026-01-10',
+          start_time: '14:00',
+          end_time: '19:00',
+          hours_worked: 5
+        }),
+        createActivity({
+          id: 2,
+          collaborator_id: 20,
+          collaborator_name: 'Bruno Lima',
+          activity_date: '2026-01-10',
+          start_time: '17:00',
+          end_time: '20:00',
+          hours_worked: 3
+        }),
+        createActivity({
+          id: 3,
+          collaborator_id: 20,
+          collaborator_name: 'Bruno Lima',
+          activity_date: '2026-01-11',
+          start_time: '17:00',
+          end_time: '20:00',
+          hours_worked: 3
+        })
+      ])
+    ).toBe(9)
+  })
+
+  it('falls back to declared hours for activities without a time range', () => {
+    expect(
+      getProjectHoursWorked([
+        createActivity({ hours_worked: 2 }),
+        createActivity({
+          id: 2,
+          activity_date: '2026-01-11',
+          start_time: '14:00',
+          end_time: '19:00',
+          hours_worked: 5
+        })
+      ])
+    ).toBe(7)
   })
 })
 

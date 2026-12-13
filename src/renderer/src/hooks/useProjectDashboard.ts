@@ -4,6 +4,7 @@ import type {
   ProjectCollaborator,
   ProjectExpense
 } from '../../../shared/project-workspace'
+import { getExpandedExpenseTotal, getProjectHoursWorked } from '../utils/dashboard'
 import { roundCurrency } from '../utils/formatters'
 
 interface UseProjectDashboardResult {
@@ -11,6 +12,7 @@ interface UseProjectDashboardResult {
   laborCost: number
   totalInvestment: number
   hoursWorked: number
+  personHoursWorked: number
   collaboratorCount: number
 }
 
@@ -20,9 +22,7 @@ export function useProjectDashboard(
   team: ProjectCollaborator[]
 ): UseProjectDashboardResult {
   return useMemo(() => {
-    const totalExpenses = roundCurrency(
-      expenses.reduce((total, expense) => total + expense.amount, 0)
-    )
+    const totalExpenses = getExpandedExpenseTotal(expenses)
     const laborCost = roundCurrency(
       activities.reduce((total, activity) => total + activity.total_payment, 0)
     )
@@ -31,7 +31,10 @@ export function useProjectDashboard(
       totalExpenses,
       laborCost,
       totalInvestment: roundCurrency(totalExpenses + laborCost),
-      hoursWorked: activities.reduce((total, activity) => total + activity.hours_worked, 0),
+      hoursWorked: getProjectHoursWorked(activities),
+      personHoursWorked: roundCurrency(
+        activities.reduce((total, activity) => total + activity.hours_worked, 0)
+      ),
       collaboratorCount: team.length
     }
   }, [activities, expenses, team])

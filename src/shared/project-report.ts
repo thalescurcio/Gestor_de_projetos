@@ -6,6 +6,8 @@ export interface ProjectReportExpense {
 
 export interface ProjectReportActivity {
   activity_date: string
+  start_time: string | null
+  end_time: string | null
   collaborator_name: string | null
   description: string
   hours_worked: number
@@ -20,6 +22,8 @@ export interface ProjectReportTeamMember {
 
 export interface ProjectReportMeeting {
   meeting_date: string
+  start_time: string | null
+  end_time: string | null
   title: string
   report: string
 }
@@ -51,9 +55,19 @@ export interface ProjectReportTask {
   status: string
 }
 
+export interface ProjectReportCorrection {
+  correction_date: string
+  correction_time: string | null
+  stage: string
+  title: string
+  description: string
+}
+
 export interface ProjectReportReference {
   kind: string
+  category: string
   title: string
+  description: string
   created_at: string
 }
 
@@ -73,6 +87,7 @@ export interface ProjectReportData {
   quotations: ProjectReportQuotation[]
   tasks: ProjectReportTask[]
   references: ProjectReportReference[]
+  corrections: ProjectReportCorrection[]
   totals: ProjectReportTotals
 }
 

@@ -13,9 +13,12 @@ import type {
   CollaboratorTaskInput,
   CreateProjectReferenceLinkInput,
   DailyActivity,
+  CorrectionRecord,
+  CorrectionRecordInput,
   DailyActivityImportInput,
   DailyActivityImportResult,
   DailyActivityInput,
+  DeleteCorrectionRecordInput,
   DeleteCollaboratorTaskInput,
   DeleteDailyActivityInput,
   DeleteMeetingReportInput,
@@ -35,6 +38,7 @@ import type {
   ProjectExpenseInput,
   UpdateBureaucraticStepInput,
   UpdateCollaboratorTaskInput,
+  UpdateCorrectionRecordInput,
   UpdateDailyActivityInput,
   UpdateMeetingReportInput,
   UpdateProjectEventInput,
@@ -42,6 +46,7 @@ import type {
   UpdateProjectReferenceInput,
   UploadProjectDocumentInput
 } from '../../../shared/project-workspace'
+import { sortCorrectionsByDateTime } from '../utils/corrections'
 import { sortDailyActivitiesByDate } from '../utils/daily-activity-filter'
 
 interface UseProjectWorkspaceResult {
@@ -52,6 +57,7 @@ interface UseProjectWorkspaceResult {
   documents: ProjectDocument[]
   references: ProjectReference[]
   bureaucraticSteps: BureaucraticStep[]
+  corrections: CorrectionRecord[]
   expenses: ProjectExpense[]
   tasks: CollaboratorTask[]
   events: ProjectEvent[]
@@ -93,6 +99,9 @@ interface UseProjectWorkspaceResult {
   createBureaucraticStep: (input: BureaucraticStepInput) => Promise<BureaucraticStep>
   updateBureaucraticStep: (input: UpdateBureaucraticStepInput) => Promise<BureaucraticStep>
   deleteBureaucraticStep: (input: DeleteBureaucraticStepInput) => Promise<void>
+  createCorrection: (input: CorrectionRecordInput) => Promise<CorrectionRecord>
+  updateCorrection: (input: UpdateCorrectionRecordInput) => Promise<CorrectionRecord>
+  deleteCorrection: (input: DeleteCorrectionRecordInput) => Promise<void>
 }
 
 function sortByDateDescending<
@@ -150,6 +159,7 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
   const [documents, setDocuments] = useState<ProjectDocument[]>([])
   const [references, setReferences] = useState<ProjectReference[]>([])
   const [bureaucraticSteps, setBureaucraticSteps] = useState<BureaucraticStep[]>([])
+  const [corrections, setCorrections] = useState<CorrectionRecord[]>([])
   const [expenses, setExpenses] = useState<ProjectExpense[]>([])
   const [tasks, setTasks] = useState<CollaboratorTask[]>([])
   const [events, setEvents] = useState<ProjectEvent[]>([])
@@ -174,7 +184,8 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
         tasksResult,
         eventsResult,
         referencesResult,
-        bureaucraticStepsResult
+        bureaucraticStepsResult,
+        correctionsResult
       ] = await Promise.all([
         settle(window.api.collaborators.list()),
         settle(window.api.projectWorkspace.team.list(projectId)),
@@ -185,7 +196,8 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
         settle(window.api.projectWorkspace.tasks.list(projectId)),
         settle(window.api.projectWorkspace.events.list(projectId)),
         settle(window.api.projectWorkspace.references.list(projectId)),
-        settle(window.api.projectWorkspace.bureaucracy.list(projectId))
+        settle(window.api.projectWorkspace.bureaucracy.list(projectId)),
+        settle(window.api.projectWorkspace.corrections.list(projectId))
       ])
 
       if (!isActive) return
@@ -213,8 +225,10 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
       else failures.push('referências')
       if (bureaucraticStepsResult.ok) setBureaucraticSteps(bureaucraticStepsResult.value)
       else failures.push('etapas burocráticas')
+      if (correctionsResult.ok) setCorrections(sortCorrectionsByDateTime(correctionsResult.value))
+      else failures.push('correções')
 
-      if (failures.length === 10) {
+      if (failures.length === 11) {
         setError('Não foi possível carregar os dados deste projeto.')
       } else {
         setLoadWarnings(failures)
@@ -579,6 +593,40 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
     }
   }
 
+  async function createCorrection(input: CorrectionRecordInput): Promise<CorrectionRecord> {
+    setIsSaving(true)
+    try {
+      const record = await window.api.projectWorkspace.corrections.create(input)
+      setCorrections((current) => sortCorrectionsByDateTime([...current, record]))
+      return record
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  async function updateCorrection(input: UpdateCorrectionRecordInput): Promise<CorrectionRecord> {
+    setIsSaving(true)
+    try {
+      const record = await window.api.projectWorkspace.corrections.update(input)
+      setCorrections((current) =>
+        sortCorrectionsByDateTime(current.map((item) => (item.id === record.id ? record : item)))
+      )
+      return record
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  async function deleteCorrection(input: DeleteCorrectionRecordInput): Promise<void> {
+    setIsSaving(true)
+    try {
+      await window.api.projectWorkspace.corrections.delete(input)
+      setCorrections((current) => current.filter((record) => record.id !== input.id))
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
   return {
     team,
     availableCollaborators,
@@ -587,6 +635,7 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
     documents,
     references,
     bureaucraticSteps,
+    corrections,
     expenses,
     tasks,
     events,
@@ -627,6 +676,9 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
     openReference,
     createBureaucraticStep,
     updateBureaucraticStep,
-    deleteBureaucraticStep
+    deleteBureaucraticStep,
+    createCorrection,
+    updateCorrection,
+    deleteCorrection
   }
 }

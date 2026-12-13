@@ -16,6 +16,17 @@ export function isDateString(value: unknown): value is string {
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
 }
 
+export function isTimeString(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{2}:\d{2}$/.test(value)) return false
+  const [hours, minutes] = value.split(':').map(Number)
+  return hours >= 0 && hours <= 23 && minutes >= 0 && minutes <= 59
+}
+
+export function isValidOptionalTimeRange(startTime: unknown, endTime: unknown): boolean {
+  if (startTime === null && endTime === null) return true
+  return isTimeString(startTime) && isTimeString(endTime) && endTime > startTime
+}
+
 export function requireId(value: unknown, entity: string): number {
   if (!isPositiveId(value)) {
     throw new Error(`O identificador do ${entity} é inválido.`)

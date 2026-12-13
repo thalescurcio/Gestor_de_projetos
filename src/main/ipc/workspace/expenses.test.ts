@@ -30,6 +30,7 @@ const SCHEMA = `
     justification   TEXT     NOT NULL DEFAULT '',
     amount          REAL     NOT NULL DEFAULT 0,
     third_party_name TEXT,
+    service_name    TEXT,
     created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
@@ -206,6 +207,7 @@ describe('project-expenses:create validation', () => {
       justification: 'Fixação',
       amount: 10.125,
       third_party_name: null,
+      service_name: null,
       ...overrides
     }
   }
@@ -226,5 +228,68 @@ describe('project-expenses:create validation', () => {
     expect(() => handler({}, validInput({ description: 'x'.repeat(2001) }))).toThrow(
       'excede o limite de 2000 caracteres'
     )
+  })
+
+  it('creates a monthly subscription expense with its service name', () => {
+    const handler = ipcHandlers.get('project-expenses:create')
+    if (!handler) throw new Error('Handler project-expenses:create não registrado.')
+
+    const created = handler(
+      {},
+      validInput({
+        expense_type: 'subscription',
+        expense_date: '2026-01-10',
+        description: 'Assinatura mensal',
+        amount: 49.9,
+        service_name: 'Google Workspace'
+      })
+    ) as { expense_type: string; service_name: string | null; amount: number }
+
+    expect(created.expense_type).toBe('subscription')
+    expect(created.service_name).toBe('Google Workspace')
+    expect(created.amount).toBe(49.9)
+  })
+
+  it('creates a documentation expense without third-party or service names', () => {
+    const handler = ipcHandlers.get('project-expenses:create')
+    if (!handler) throw new Error('Handler project-expenses:create não registrado.')
+
+    const created = handler(
+      {},
+      validInput({
+        expense_type: 'documentation',
+        expense_date: '2026-01-15',
+        description: 'Taxa de registro no cartório',
+        justification: 'Registro do contrato social',
+        amount: 250,
+        third_party_name: 'Terceiro qualquer',
+        service_name: 'Serviço qualquer'
+      })
+    ) as {
+      expense_type: string
+      third_party_name: string | null
+      service_name: string | null
+      amount: number
+    }
+
+    expect(created.expense_type).toBe('documentation')
+    expect(created.third_party_name).toBeNull()
+    expect(created.service_name).toBeNull()
+    expect(created.amount).toBe(250)
+  })
+
+  it('rejects a subscription without a service name', () => {
+    const handler = ipcHandlers.get('project-expenses:create')
+    if (!handler) throw new Error('Handler project-expenses:create não registrado.')
+
+    expect(() =>
+      handler(
+        {},
+        validInput({ expense_type: 'subscription', service_name: '  ', third_party_name: null })
+      )
+    ).toThrow('serviço da assinatura')
+    expect(() =>
+      handler({}, validInput({ expense_type: 'subscription', service_name: null }))
+    ).toThrow('serviço da assinatura')
   })
 })

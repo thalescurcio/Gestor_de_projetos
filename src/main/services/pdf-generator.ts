@@ -155,7 +155,9 @@ function renderReport(
     'Atividades',
     ['Data', 'Colaborador', 'Atividade', 'Horas', 'Valor'],
     projectData.activities.map((activity) => [
-      formatReportDate(activity.activity_date),
+      activity.start_time && activity.end_time
+        ? `${formatReportDate(activity.activity_date)} (${activity.start_time}–${activity.end_time})`
+        : formatReportDate(activity.activity_date),
       activity.collaborator_name ?? 'Projeto',
       activity.description,
       `${hoursFormatter.format(activity.hours_worked)} h`,
@@ -185,11 +187,30 @@ function renderReport(
     'Reuniões',
     ['Data', 'Assunto', 'Relatório'],
     projectData.meetings.map((meeting) => [
-      formatReportDate(meeting.meeting_date),
+      meeting.start_time && meeting.end_time
+        ? `${formatReportDate(meeting.meeting_date)} (${meeting.start_time}–${meeting.end_time})`
+        : formatReportDate(meeting.meeting_date),
       meeting.title,
       meeting.report
     ]),
     [76, 150, contentWidth - 76 - 150],
+    y
+  )
+
+  y = drawTable(
+    document,
+    projectName,
+    'Correções do programa',
+    ['Data/hora', 'Título', 'Etapa', 'Correção'],
+    projectData.corrections.map((correction) => [
+      correction.correction_time
+        ? `${formatReportDate(correction.correction_date)} (${correction.correction_time})`
+        : formatReportDate(correction.correction_date),
+      correction.title,
+      labelOrValue(correctionStageLabels, correction.stage),
+      correction.description
+    ]),
+    [96, 140, 84, contentWidth - 96 - 140 - 84],
     y
   )
 
@@ -256,15 +277,29 @@ function renderReport(
     document,
     projectName,
     'Documentos e links',
-    ['Título', 'Tipo', 'Adicionado em'],
+    ['Título', 'Categoria', 'Tipo', 'Adicionado em'],
     projectData.references.map((reference) => [
-      reference.title,
+      reference.description ? `${reference.title} — ${reference.description}` : reference.title,
+      labelOrValue(referenceCategoryLabels, reference.category),
       reference.kind === 'link' ? 'Link' : 'Documento',
       formatReportDate(reference.created_at.slice(0, 10))
     ]),
-    [contentWidth - 90 - 90, 90, 90],
+    [contentWidth - 120 - 90 - 92, 120, 90, 92],
     y
   )
+}
+
+const referenceCategoryLabels: Record<string, string> = {
+  burocratico: 'Documentação burocrática',
+  desenvolvimento: 'Desenvolvimento',
+  design: 'Design'
+}
+
+const correctionStageLabels: Record<string, string> = {
+  identificada: 'Identificada',
+  em_correcao: 'Em correção',
+  validada: 'Validada',
+  concluida: 'Concluída'
 }
 
 const taskStatusLabels: Record<string, string> = {

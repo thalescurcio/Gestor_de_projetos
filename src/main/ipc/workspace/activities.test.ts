@@ -36,6 +36,8 @@ describe('daily activities import IPC', () => {
         project_id INTEGER NOT NULL,
         collaborator_id INTEGER,
         activity_date TEXT NOT NULL,
+        start_time TEXT,
+        end_time TEXT,
         description TEXT NOT NULL,
         hours_worked REAL NOT NULL,
         hourly_rate_snapshot REAL NOT NULL,
@@ -101,6 +103,8 @@ describe('daily activities import IPC', () => {
           project_id: 1,
           collaborator_id: 2,
           activity_date: activityDate,
+          start_time: null,
+          end_time: null,
           description,
           hours_worked: 1
         }
@@ -156,8 +160,10 @@ describe('daily activities import IPC', () => {
         project_id: 1,
         collaborator_id: 2,
         activity_date: '2026-01-05',
+        start_time: '14:00',
+        end_time: '19:00',
         description: 'Atividade para excluir',
-        hours_worked: 2
+        hours_worked: 5
       }
     ) as { id: number }
 
@@ -180,6 +186,8 @@ describe('daily activities import IPC', () => {
         project_id: 1,
         collaborator_id: 2,
         activity_date: '2026-01-05',
+        start_time: null,
+        end_time: null,
         description: 'Atividade protegida',
         hours_worked: 1
       }
@@ -191,6 +199,27 @@ describe('daily activities import IPC', () => {
     expect(() => deleteHandler({}, { id: 'x', project_id: 1 })).toThrow('inválido')
     expect(database.prepare('SELECT COUNT(*) AS count FROM daily_activities').get()).toEqual({
       count: 1
+    })
+  })
+
+  it('rejects activities with an invalid or partial time range', () => {
+    const createHandler = ipcHandlers.get('daily-activities:create')
+    if (!createHandler) throw new Error('O handler de criação não foi registrado.')
+    const base = {
+      project_id: 1,
+      collaborator_id: 2,
+      activity_date: '2026-01-05',
+      description: 'Atividade',
+      hours_worked: 2
+    }
+    expect(() => createHandler({}, { ...base, start_time: '14:00', end_time: null })).toThrow(
+      'inválidos'
+    )
+    expect(() => createHandler({}, { ...base, start_time: '19:00', end_time: '14:00' })).toThrow(
+      'inválidos'
+    )
+    expect(database.prepare('SELECT COUNT(*) AS count FROM daily_activities').get()).toEqual({
+      count: 0
     })
   })
 })

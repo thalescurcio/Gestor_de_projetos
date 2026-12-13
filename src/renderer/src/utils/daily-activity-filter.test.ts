@@ -20,7 +20,9 @@ function makeActivity(overrides: Partial<DailyActivity>): DailyActivity {
     total_payment: 100,
     created_at: '2026-12-01 09:00:00',
     updated_at: '2026-12-01 09:00:00',
-    ...overrides
+    ...overrides,
+    start_time: overrides.start_time ?? null,
+    end_time: overrides.end_time ?? null
   }
 }
 

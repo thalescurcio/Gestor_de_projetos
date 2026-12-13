@@ -12,6 +12,12 @@ import {
   getErrorMessage,
   getTodayIsoDate
 } from '../../utils/formatters'
+import {
+  eventTimingLabels,
+  getEventTiming,
+  groupEventsByTiming,
+  type EventTiming
+} from '../../utils/agenda'
 import { ConfirmDialog } from '../ConfirmDialog'
 
 interface ProjectAgendaTabProps {
@@ -133,19 +139,17 @@ export function ProjectAgendaTab({
   const selectedEvents = eventsByDate.get(selectedDate) ?? []
   const today = getTodayIsoDate()
 
-  const upcomingEvents = useMemo(
-    () =>
-      events
-        .filter((event) => event.event_date >= today)
-        .sort(
-          (first, second) =>
-            first.event_date.localeCompare(second.event_date) ||
-            first.event_time.localeCompare(second.event_time) ||
-            first.id - second.id
-        )
-        .slice(0, 5),
-    [events, today]
-  )
+  const eventsByTiming = useMemo(() => groupEventsByTiming(events, new Date()), [events])
+
+  const timingSections: { timing: EventTiming; heading: string; items: ProjectEvent[] }[] = [
+    { timing: 'current', heading: 'Acontecendo agora', items: eventsByTiming.current },
+    {
+      timing: 'upcoming',
+      heading: 'Próximos eventos',
+      items: eventsByTiming.upcoming.slice(0, 5)
+    },
+    { timing: 'past', heading: 'Já realizados', items: eventsByTiming.past.slice(0, 5) }
+  ]
 
   function changeMonth(offset: number): void {
     setCurrentMonth((month) => new Date(month.getFullYear(), month.getMonth() + offset, 1))
@@ -331,31 +335,49 @@ export function ProjectAgendaTab({
           })}
         </div>
 
-        {upcomingEvents.length > 0 && (
-          <div className="agenda-upcoming">
-            <h4>Próximos eventos</h4>
-            <ul className="agenda-upcoming-list">
-              {upcomingEvents.map((event) => (
-                <li key={event.id}>
-                  <button
-                    type="button"
-                    className="agenda-upcoming-item"
-                    aria-label={`Ver eventos de ${formatDateBR(event.event_date)}: ${event.title}`}
-                    onClick={() => selectDate(new Date(`${event.event_date}T00:00:00`))}
-                  >
-                    <span className="agenda-upcoming-date">
-                      {formatDateBR(event.event_date)} · {event.event_time}
-                    </span>
-                    <span className="agenda-upcoming-title">{event.title}</span>
-                    <span className={`agenda-event-type is-${event.event_type}`}>
-                      {getEventTypeLabel(event.event_type)}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
+        {timingSections
+          .filter((section) => section.items.length > 0)
+          .map((section) => (
+            <div className="agenda-upcoming" key={section.timing}>
+              <h4>
+                {section.heading}
+                <span className="agenda-events-section-count">
+                  {' · '}
+                  {section.items.length}{' '}
+                  {section.timing === 'past'
+                    ? section.items.length === 1
+                      ? 'realizado'
+                      : 'realizados'
+                    : section.items.length === 1
+                      ? 'evento'
+                      : 'eventos'}
+                </span>
+              </h4>
+              <ul className="agenda-upcoming-list">
+                {section.items.map((event) => (
+                  <li key={event.id}>
+                    <button
+                      type="button"
+                      className="agenda-upcoming-item"
+                      aria-label={`Ver eventos de ${formatDateBR(event.event_date)}: ${event.title}`}
+                      onClick={() => selectDate(new Date(`${event.event_date}T00:00:00`))}
+                    >
+                      <span className="agenda-upcoming-date">
+                        {formatDateBR(event.event_date)} · {event.event_time}
+                      </span>
+                      <span className="agenda-upcoming-title">{event.title}</span>
+                      <span className={`agenda-event-type is-${event.event_type}`}>
+                        {getEventTypeLabel(event.event_type)}
+                      </span>
+                      <span className={`agenda-event-status is-${section.timing}`}>
+                        {eventTimingLabels[section.timing]}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
       </section>
 
       <section className="projects-panel" aria-labelledby="agenda-events-heading">
@@ -477,6 +499,9 @@ export function ProjectAgendaTab({
                   <time dateTime={`${item.event_date}T${item.event_time}`}>{item.event_time}</time>
                   <span className={`agenda-event-type is-${item.event_type}`}>
                     {getEventTypeLabel(item.event_type)}
+                  </span>
+                  <span className={`agenda-event-status is-${getEventTiming(item, new Date())}`}>
+                    {eventTimingLabels[getEventTiming(item, new Date())]}
                   </span>
                 </div>
                 <div className="agenda-event-content">

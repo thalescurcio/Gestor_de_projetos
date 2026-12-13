@@ -9,6 +9,7 @@ import type {
   CreateProjectReferenceLinkInput,
   DeleteProjectReferenceInput,
   ProjectReference,
+  ProjectReferenceCategory,
   UpdateProjectReferenceInput
 } from '../../../shared/project-workspace'
 import { assertProjectExists } from '../../db/assertions'
@@ -58,13 +59,18 @@ export function registerProjectReferenceHandlers(database: Database.Database): v
     assertProjectExists(database, id)
     return database
       .prepare<[number], ProjectReference>(
-        `SELECT id, project_id, kind, title, url, original_name, mime_type, file_size, created_at
+        `SELECT id, project_id, kind, category, title, description, url, original_name,
+                mime_type, file_size, created_at
          FROM project_references
          WHERE project_id = ?
          ORDER BY created_at DESC, id DESC
          LIMIT 2000`
       )
       .all(id)
+      .map((reference) => ({
+        ...reference,
+        category: normalizeReferenceCategory(reference.category)
+      }))
   })
 
   ipcMain.handle('references:add-link', (_event, value: unknown): ProjectReference => {
@@ -74,6 +80,8 @@ export function registerProjectReferenceHandlers(database: Database.Database): v
 
     const title = value.title.trim()
     if (!title) throw new Error('Informe um título para o link.')
+    const description = normalizeReferenceDescription(value.description ?? '')
+    const category = normalizeReferenceCategory(value.category)
 
     const safeUrl = parseHttpUrl(value.url)
     if (!safeUrl) throw new Error('Informe uma URL válida (http ou https).')
@@ -81,11 +89,11 @@ export function registerProjectReferenceHandlers(database: Database.Database): v
     assertProjectExists(database, value.project_id)
 
     const result = database
-      .prepare<[number, string, string]>(
-        `INSERT INTO project_references (project_id, kind, title, url)
-         VALUES (?, 'link', ?, ?)`
+      .prepare<[number, string, string, string, string]>(
+        `INSERT INTO project_references (project_id, kind, category, title, description, url)
+         VALUES (?, 'link', ?, ?, ?, ?)`
       )
-      .run(value.project_id, title, safeUrl)
+      .run(value.project_id, category, title, description, safeUrl)
 
     return getReference(database, Number(result.lastInsertRowid))
   })
@@ -99,6 +107,8 @@ export function registerProjectReferenceHandlers(database: Database.Database): v
 
       const title = value.title.trim()
       if (!title) throw new Error('Informe um título para o documento.')
+      const description = normalizeReferenceDescription(value.description ?? '')
+      const category = normalizeReferenceCategory(value.category)
 
       assertProjectExists(database, value.project_id)
 
@@ -115,7 +125,14 @@ export function registerProjectReferenceHandlers(database: Database.Database): v
 
       if (dialogResult.canceled || dialogResult.filePaths.length === 0) return null
 
-      return storeReferenceDocument(database, dialogResult.filePaths[0], value.project_id, title)
+      return storeReferenceDocument(
+        database,
+        dialogResult.filePaths[0],
+        value.project_id,
+        category,
+        title,
+        description
+      )
     }
   )
 
@@ -131,9 +148,18 @@ export function registerProjectReferenceHandlers(database: Database.Database): v
 
       const title = value.title.trim()
       if (!title) throw new Error('Informe um título para o documento.')
+      const description = normalizeReferenceDescription(value.description ?? '')
+      const category = normalizeReferenceCategory(value.category)
 
       assertProjectExists(database, value.project_id)
-      return storeReferenceDocument(database, value.source_path, value.project_id, title)
+      return storeReferenceDocument(
+        database,
+        value.source_path,
+        value.project_id,
+        category,
+        title,
+        description
+      )
     }
   )
 
@@ -147,6 +173,8 @@ export function registerProjectReferenceHandlers(database: Database.Database): v
     if (title.length > 200) {
       throw new Error('O título da referência excede o limite de 200 caracteres.')
     }
+    const description = normalizeReferenceDescription(value.description ?? '')
+    const category = normalizeReferenceCategory(value.category)
 
     assertProjectExists(database, value.project_id)
 
@@ -161,16 +189,19 @@ export function registerProjectReferenceHandlers(database: Database.Database): v
       const safeUrl = parseHttpUrl(value.url ?? '')
       if (!safeUrl) throw new Error('Informe uma URL válida (http ou https).')
       database
-        .prepare<[string, string, number, number]>(
-          'UPDATE project_references SET title = ?, url = ? WHERE id = ? AND project_id = ?'
+        .prepare<[string, string, string, string, number, number]>(
+          `UPDATE project_references
+           SET category = ?, title = ?, description = ?, url = ?
+           WHERE id = ? AND project_id = ?`
         )
-        .run(title, safeUrl, value.id, value.project_id)
+        .run(category, title, description, safeUrl, value.id, value.project_id)
     } else {
       database
-        .prepare<[string, number, number]>(
-          'UPDATE project_references SET title = ? WHERE id = ? AND project_id = ?'
+        .prepare<[string, string, string, number, number]>(
+          `UPDATE project_references
+           SET category = ?, title = ?, description = ? WHERE id = ? AND project_id = ?`
         )
-        .run(title, value.id, value.project_id)
+        .run(category, title, description, value.id, value.project_id)
     }
 
     return getReference(database, value.id)
@@ -183,8 +214,8 @@ export function registerProjectReferenceHandlers(database: Database.Database): v
 
     const ref = database
       .prepare<[number, number], ProjectReferenceRow>(
-        `SELECT id, project_id, kind, title, url, original_name, storage_path,
-                mime_type, file_size, created_at
+        `SELECT id, project_id, kind, category, title, description, url, original_name,
+                storage_path, mime_type, file_size, created_at
          FROM project_references WHERE id = ? AND project_id = ?`
       )
       .get(value.id, value.project_id)
@@ -226,8 +257,8 @@ export function registerProjectReferenceHandlers(database: Database.Database): v
 
     const ref = database
       .prepare<[number], ProjectReferenceRow>(
-        `SELECT id, project_id, kind, title, url, original_name, storage_path,
-                mime_type, file_size, created_at
+        `SELECT id, project_id, kind, category, title, description, url, original_name,
+                storage_path, mime_type, file_size, created_at
          FROM project_references WHERE id = ?`
       )
       .get(referenceId)
@@ -290,7 +321,9 @@ async function storeReferenceDocument(
   database: Database.Database,
   sourcePath: string,
   projectId: number,
-  title: string
+  category: ProjectReferenceCategory,
+  title: string,
+  description: string
 ): Promise<ProjectReference> {
   const fileExtension = extname(basename(sourcePath)).toLowerCase()
 
@@ -321,14 +354,17 @@ async function storeReferenceDocument(
 
   try {
     const result = database
-      .prepare<[number, string, string, string, string, number]>(
+      .prepare<[number, string, string, string, string, string, string, number]>(
         `INSERT INTO project_references
-           (project_id, kind, title, original_name, storage_path, mime_type, file_size)
-         VALUES (?, 'document', ?, ?, ?, ?, ?)`
+           (project_id, kind, category, title, description, original_name, storage_path,
+            mime_type, file_size)
+         VALUES (?, 'document', ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         projectId,
+        category,
         title,
+        description,
         originalName,
         storagePath,
         getMimeType(fileExtension),
@@ -351,6 +387,36 @@ async function storeReferenceDocument(
   }
 }
 
+function isOptionalDescription(value: unknown): boolean {
+  return value === undefined || typeof value === 'string'
+}
+
+const referenceCategories: ProjectReferenceCategory[] = ['burocratico', 'desenvolvimento', 'design']
+
+function isReferenceCategory(value: unknown): value is ProjectReferenceCategory {
+  return (
+    typeof value === 'string' && referenceCategories.includes(value as ProjectReferenceCategory)
+  )
+}
+
+function isOptionalCategory(value: unknown): boolean {
+  return value === undefined || isReferenceCategory(value)
+}
+
+function normalizeReferenceCategory(value: unknown): ProjectReferenceCategory {
+  if (value === undefined || value === null) return 'desenvolvimento'
+  if (isReferenceCategory(value)) return value
+  throw new Error('Selecione uma categoria válida para o documento.')
+}
+
+function normalizeReferenceDescription(value: string): string {
+  const description = value.trim()
+  if (description.length > 2000) {
+    throw new Error('A descrição da referência excede o limite de 2000 caracteres.')
+  }
+  return description
+}
+
 function isCreateProjectReferenceLinkInput(
   value: unknown
 ): value is CreateProjectReferenceLinkInput {
@@ -358,7 +424,9 @@ function isCreateProjectReferenceLinkInput(
   return (
     input !== null &&
     isPositiveId(input.project_id) &&
+    isOptionalCategory(input.category) &&
     typeof input.title === 'string' &&
+    isOptionalDescription(input.description) &&
     typeof input.url === 'string'
   )
 }
@@ -367,7 +435,13 @@ function isCreateProjectReferenceDocumentInput(
   value: unknown
 ): value is CreateProjectReferenceDocumentInput {
   const input = asRecord(value)
-  return input !== null && isPositiveId(input.project_id) && typeof input.title === 'string'
+  return (
+    input !== null &&
+    isPositiveId(input.project_id) &&
+    isOptionalCategory(input.category) &&
+    typeof input.title === 'string' &&
+    isOptionalDescription(input.description)
+  )
 }
 
 function isAttachProjectReferenceDocumentInput(
@@ -377,7 +451,9 @@ function isAttachProjectReferenceDocumentInput(
   return (
     input !== null &&
     isPositiveId(input.project_id) &&
+    isOptionalCategory(input.category) &&
     typeof input.title === 'string' &&
+    isOptionalDescription(input.description) &&
     typeof input.source_path === 'string' &&
     input.source_path.trim() !== ''
   )
@@ -389,7 +465,9 @@ function isUpdateProjectReferenceInput(value: unknown): value is UpdateProjectRe
     input !== null &&
     isPositiveId(input.id) &&
     isPositiveId(input.project_id) &&
+    isOptionalCategory(input.category) &&
     typeof input.title === 'string' &&
+    isOptionalDescription(input.description) &&
     (input.url === null || typeof input.url === 'string')
   )
 }
@@ -402,12 +480,13 @@ function isDeleteProjectReferenceInput(value: unknown): value is DeleteProjectRe
 function getReference(database: Database.Database, id: number): ProjectReference {
   const ref = database
     .prepare<[number], ProjectReference>(
-      `SELECT id, project_id, kind, title, url, original_name, mime_type, file_size, created_at
+      `SELECT id, project_id, kind, category, title, description, url, original_name,
+              mime_type, file_size, created_at
        FROM project_references WHERE id = ?`
     )
     .get(id)
   if (!ref) throw new Error('Não foi possível recuperar a referência criada.')
-  return ref
+  return { ...ref, category: normalizeReferenceCategory(ref.category) }
 }
 
 function getMimeType(extension: string): string {
