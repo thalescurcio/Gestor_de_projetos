@@ -1,11 +1,12 @@
 import { app, shell, BrowserWindow } from 'electron'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'path'
 import { pathToFileURL } from 'node:url'
 import dotenv from 'dotenv'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { initializeDatabase } from './db/database'
-import { registerBackupHandlers } from './ipc/backup'
+import { registerBackupHandlers, runAutomaticBackup } from './ipc/backup'
 import { registerCollaboratorsHandlers } from './ipc/collaborators'
 import { registerGlobalSearchHandlers } from './ipc/global-search'
 import { registerProjectDocumentHandlers } from './ipc/project-documents'
@@ -16,10 +17,43 @@ import { registerReportsHandlers } from './ipc/reports'
 import { getEnvFilePath, registerSettingsHandlers } from './ipc/settings'
 import { parseHttpUrl } from './utils/validation'
 
+interface WindowState {
+  width?: number
+  height?: number
+  x?: number
+  y?: number
+}
+
+function loadWindowState(): WindowState {
+  try {
+    const parsed: unknown = JSON.parse(
+      readFileSync(join(app.getPath('userData'), 'window-state.json'), 'utf-8')
+    )
+    if (typeof parsed !== 'object' || parsed === null) return {}
+    const state = parsed as Record<string, unknown>
+    const readNumber = (value: unknown): number | undefined =>
+      typeof value === 'number' && Number.isFinite(value) ? value : undefined
+    return {
+      width: readNumber(state.width),
+      height: readNumber(state.height),
+      x: readNumber(state.x),
+      y: readNumber(state.y)
+    }
+  } catch {
+    return {}
+  }
+}
+
+let mainWindow: BrowserWindow | null = null
+
 function createWindow(): void {
-  const mainWindow = new BrowserWindow({
-    width: 900,
-    height: 670,
+  const savedState = loadWindowState()
+  const window = new BrowserWindow({
+    width: savedState.width !== undefined ? Math.max(800, savedState.width) : 900,
+    height: savedState.height !== undefined ? Math.max(560, savedState.height) : 670,
+    ...(savedState.x !== undefined && savedState.y !== undefined
+      ? { x: savedState.x, y: savedState.y }
+      : {}),
     minWidth: 800,
     minHeight: 560,
     show: false,
@@ -30,12 +64,39 @@ function createWindow(): void {
       sandbox: true
     }
   })
+  mainWindow = window
 
-  mainWindow.on('ready-to-show', () => {
-    mainWindow.show()
+  let saveTimer: NodeJS.Timeout | undefined
+  const persistWindowState = (): void => {
+    try {
+      writeFileSync(
+        join(app.getPath('userData'), 'window-state.json'),
+        JSON.stringify(window.getNormalBounds()),
+        'utf-8'
+      )
+    } catch (error) {
+      console.error('Não foi possível salvar o tamanho e posição da janela:', error)
+    }
+  }
+  const scheduleWindowStateSave = (): void => {
+    if (saveTimer) clearTimeout(saveTimer)
+    saveTimer = setTimeout(persistWindowState, 250)
+  }
+  window.on('resize', scheduleWindowStateSave)
+  window.on('move', scheduleWindowStateSave)
+  window.on('close', () => {
+    if (saveTimer) clearTimeout(saveTimer)
+    persistWindowState()
+  })
+  window.on('closed', () => {
+    if (mainWindow === window) mainWindow = null
   })
 
-  mainWindow.webContents.setWindowOpenHandler((details) => {
+  window.on('ready-to-show', () => {
+    window.show()
+  })
+
+  window.webContents.setWindowOpenHandler((details) => {
     const safeUrl = parseHttpUrl(details.url)
     if (safeUrl) {
       void shell.openExternal(safeUrl)
@@ -45,7 +106,7 @@ function createWindow(): void {
 
   const rendererFileUrl = pathToFileURL(join(__dirname, '../renderer/index.html')).href
 
-  mainWindow.webContents.on('will-navigate', (event, targetUrl) => {
+  window.webContents.on('will-navigate', (event, targetUrl) => {
     const devServerUrl = process.env['ELECTRON_RENDERER_URL']
     const isAllowedDevNavigation =
       is.dev && devServerUrl !== undefined && targetUrl.startsWith(devServerUrl)
@@ -59,9 +120,9 @@ function createWindow(): void {
   // HMR for renderer base on electron-vite cli.
   // Load the remote URL for development or the local html file for production.
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
-    mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
+    window.loadURL(process.env['ELECTRON_RENDERER_URL'])
   } else {
-    mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
+    window.loadFile(join(__dirname, '../renderer/index.html'))
   }
 }
 
@@ -69,6 +130,19 @@ function createWindow(): void {
 // initialization and is ready to create browser windows.
 // Some APIs can only be used after this event occurs.
 app.whenReady().then(() => {
+  const gotSingleInstanceLock = app.requestSingleInstanceLock()
+  if (!gotSingleInstanceLock) {
+    app.quit()
+    return
+  }
+
+  app.on('second-instance', () => {
+    if (!mainWindow) return
+    if (mainWindow.isMinimized()) mainWindow.restore()
+    mainWindow.show()
+    mainWindow.focus()
+  })
+
   dotenv.config({ path: getEnvFilePath() })
 
   // Set app user model id for windows
@@ -94,6 +168,10 @@ app.whenReady().then(() => {
   app.on('before-quit', () => database.close())
 
   createWindow()
+
+  void runAutomaticBackup(database, app.getPath('userData')).catch((error: unknown) => {
+    console.error('Falha no backup automático:', error)
+  })
 
   app.on('activate', function () {
     // On macOS it's common to re-create a window in the app when the

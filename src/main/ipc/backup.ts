@@ -2,7 +2,7 @@ import { ZipArchive } from 'archiver'
 import { app, dialog, ipcMain } from 'electron'
 import Database from 'better-sqlite3'
 import { createWriteStream } from 'node:fs'
-import { copyFile, cp, mkdir, mkdtemp, rename, rm, stat, unlink } from 'node:fs/promises'
+import { copyFile, cp, mkdir, mkdtemp, readdir, rename, rm, stat, unlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import yauzl from 'yauzl'
@@ -418,8 +418,95 @@ async function fileExists(filePath: string): Promise<boolean> {
   }
 }
 
-function getLocalTimestamp(): string {
-  const date = new Date()
+export const maximumAutomaticBackups = 7
+export const maximumRestoreSafetyCopies = 3
+
+const automaticBackupIntervalMs = 24 * 60 * 60 * 1000
+
+interface DatedBackupFile {
+  path: string
+  mtimeMs: number
+}
+
+async function listBackupFiles(
+  dirPath: string,
+  prefix: string,
+  suffix: string
+): Promise<DatedBackupFile[]> {
+  let names: string[]
+  try {
+    names = await readdir(dirPath)
+  } catch {
+    return []
+  }
+
+  const files: DatedBackupFile[] = []
+  for (const name of names) {
+    if (!name.startsWith(prefix) || !name.endsWith(suffix)) continue
+    const path = join(dirPath, name)
+    try {
+      const info = await stat(path)
+      if (info.isFile()) files.push({ path, mtimeMs: info.mtimeMs })
+    } catch (error) {
+      console.error(`Não foi possível inspecionar o arquivo de backup ${path}:`, error)
+    }
+  }
+
+  return files.sort(
+    (first, second) => second.mtimeMs - first.mtimeMs || second.path.localeCompare(first.path)
+  )
+}
+
+async function pruneBackupFiles(files: DatedBackupFile[], maximumKept: number): Promise<void> {
+  for (const file of files.slice(maximumKept)) {
+    try {
+      await rm(file.path, { force: true })
+    } catch (error) {
+      console.error(`Não foi possível remover o backup antigo ${file.path}:`, error)
+    }
+  }
+}
+
+export async function pruneRestoreSafetyCopies(userDataPath: string): Promise<void> {
+  const safetyCopies = await listBackupFiles(userDataPath, 'gestor-before-restore-', '.db')
+  await pruneBackupFiles(safetyCopies, maximumRestoreSafetyCopies)
+}
+
+/**
+ * Creates a daily automatic backup in userData/backups when the newest one
+ * is at least a day old (or none exists), rotates old automatic backups,
+ * and prunes pre-restore safety copies. Returns true when a backup was made.
+ */
+export async function runAutomaticBackup(
+  database: Database.Database,
+  userDataPath: string,
+  now: Date = new Date()
+): Promise<boolean> {
+  const backupsDir = join(userDataPath, 'backups')
+  await mkdir(backupsDir, { recursive: true })
+
+  const existingBackups = await listBackupFiles(backupsDir, 'backup-automatico-', '.zip')
+  const newestBackup = existingBackups[0]
+  const isDue =
+    newestBackup === undefined || now.getTime() - newestBackup.mtimeMs >= automaticBackupIntervalMs
+
+  let created = false
+  if (isDue) {
+    const destinationPath = join(backupsDir, `backup-automatico-${getLocalTimestamp(now)}.zip`)
+    await createBackupArchive(database, userDataPath, destinationPath)
+    created = true
+  }
+
+  const updatedBackups = created
+    ? await listBackupFiles(backupsDir, 'backup-automatico-', '.zip')
+    : existingBackups
+  await pruneBackupFiles(updatedBackups, maximumAutomaticBackups)
+  await pruneRestoreSafetyCopies(userDataPath)
+
+  return created
+}
+
+function getLocalTimestamp(date: Date = new Date()): string {
   const year = date.getFullYear()
   const month = String(date.getMonth() + 1).padStart(2, '0')
   const day = String(date.getDate()).padStart(2, '0')

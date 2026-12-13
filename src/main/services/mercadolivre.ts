@@ -121,9 +121,8 @@ function parseMercadoLivreUrl(value: string): ParsedMercadoLivreUrl {
   const productId = url.pathname.match(/\/p\/(MLB\d+)(?:[-/]|$)/i)?.[1]?.toUpperCase() ?? null
   const queryItemId =
     parseItemId(url.searchParams.get('item_id')) ?? parseItemId(url.searchParams.get('wid'))
-  const itemId =
-    queryItemId ??
-    (productId ? null : parseItemId(url.pathname.match(/MLB-?(\d{6,})(?:[-/]|$)/i)?.[0]))
+  const pathItemDigits = url.pathname.match(/MLB-?(\d{6,})(?:[-/]|$)/i)?.[1]
+  const itemId = queryItemId ?? (productId ? null : pathItemDigits ? `MLB${pathItemDigits}` : null)
 
   if (!itemId && !productId) {
     throw new Error(

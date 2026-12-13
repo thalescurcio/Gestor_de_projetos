@@ -19,8 +19,11 @@ import restoreProjectsSearchTriggersMigration from './migrations/014_restore_pro
 import performanceIndexesMigration from './migrations/015_performance_indexes.sql?raw'
 import quotationStatusCheckMigration from './migrations/016_quotation_status_check.sql?raw'
 import globalSearchExpansionMigration from './migrations/017_global_search_expansion.sql?raw'
+import integrityChecksMigration from './migrations/018_integrity_checks.sql?raw'
 import { applyPendingMigrations } from './migrations-runner'
 
+// Note: there is intentionally no 006 migration — that number was skipped
+// during development and the numbering is preserved as-is.
 const migrations = [
   { name: '001_init.sql', sql: initialMigration },
   { name: '002_collaborators.sql', sql: collaboratorsMigration },
@@ -37,7 +40,8 @@ const migrations = [
   { name: '014_restore_projects_search_triggers.sql', sql: restoreProjectsSearchTriggersMigration },
   { name: '015_performance_indexes.sql', sql: performanceIndexesMigration },
   { name: '016_quotation_status_check.sql', sql: quotationStatusCheckMigration },
-  { name: '017_global_search_expansion.sql', sql: globalSearchExpansionMigration }
+  { name: '017_global_search_expansion.sql', sql: globalSearchExpansionMigration },
+  { name: '018_integrity_checks.sql', sql: integrityChecksMigration }
 ]
 
 export function initializeDatabase(): Database.Database {

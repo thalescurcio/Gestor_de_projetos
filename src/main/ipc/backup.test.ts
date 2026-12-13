@@ -6,6 +6,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  utimesSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -66,6 +67,7 @@ import {
   extractBackupArchive,
   registerBackupHandlers,
   restoreBackupArchive,
+  runAutomaticBackup,
   validateBackupEntryPath
 } from './backup'
 
@@ -154,6 +156,51 @@ describe('app:backup-database ZIP handler', () => {
     dialogResult.value = { canceled: true }
     const saved = await getBackupHandler()({})
     expect(saved).toBe(false)
+  })
+
+  it('creates a daily automatic backup once and rotates old ones', async () => {
+    const backupsDir = join(tempDir, 'backups')
+    mkdirSync(backupsDir, { recursive: true })
+    const oldNames: string[] = []
+    for (let index = 1; index <= 8; index += 1) {
+      const name = `backup-automatico-2020-01-0${index}_0000.zip`
+      writeFileSync(join(backupsDir, name), 'antigo')
+      const oldDate = new Date(2020, 0, index)
+      utimesSync(join(backupsDir, name), oldDate, oldDate)
+      oldNames.push(name)
+    }
+
+    await expect(runAutomaticBackup(db, tempDir)).resolves.toBe(true)
+
+    const remaining = readdirSync(backupsDir)
+      .filter((name) => name.startsWith('backup-automatico-'))
+      .sort()
+    expect(remaining).toHaveLength(7)
+    expect(remaining).not.toContain(oldNames[0])
+    expect(remaining).not.toContain(oldNames[1])
+
+    await expect(runAutomaticBackup(db, tempDir)).resolves.toBe(false)
+    expect(
+      readdirSync(backupsDir).filter((name) => name.startsWith('backup-automatico-'))
+    ).toHaveLength(7)
+  })
+
+  it('prunes pre-restore safety copies keeping the newest three', async () => {
+    const safetyNames: string[] = []
+    for (let index = 1; index <= 5; index += 1) {
+      const name = `gestor-before-restore-2020-01-0${index}_0000.db`
+      writeFileSync(join(tempDir, name), 'copia')
+      const date = new Date(2020, 0, index)
+      utimesSync(join(tempDir, name), date, date)
+      safetyNames.push(name)
+    }
+
+    await runAutomaticBackup(db, tempDir)
+
+    const remaining = readdirSync(tempDir)
+      .filter((name) => name.startsWith('gestor-before-restore-'))
+      .sort()
+    expect(remaining).toEqual(safetyNames.slice(2))
   })
 
   it('rejects saving inside attachment directories or overwriting gestor.db', async () => {

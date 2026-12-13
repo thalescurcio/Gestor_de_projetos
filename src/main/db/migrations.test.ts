@@ -29,7 +29,8 @@ const ALL_MIGRATION_NAMES = [
   '014_restore_projects_search_triggers.sql',
   '015_performance_indexes.sql',
   '016_quotation_status_check.sql',
-  '017_global_search_expansion.sql'
+  '017_global_search_expansion.sql',
+  '018_integrity_checks.sql'
 ]
 
 function buildDatabaseUpTo010(): Database.Database {
@@ -403,5 +404,47 @@ describe('applyPendingMigrations', () => {
       db.prepare("SELECT name FROM schema_migrations WHERE name = '999_bad.sql'").get()
     ).toBeUndefined()
     expect(db.pragma('foreign_keys', { simple: true })).toBe(1)
+  })
+
+  it('records checksums and backfills rows applied before checksums existed', () => {
+    db.exec(`
+      CREATE TABLE schema_migrations (
+        name TEXT PRIMARY KEY,
+        applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      INSERT INTO schema_migrations (name) VALUES ('001_legado.sql');
+    `)
+
+    applyPendingMigrations(db, [
+      { name: '001_legado.sql', sql: 'CREATE TABLE legado (id INTEGER);' },
+      { name: '002_nova.sql', sql: 'CREATE TABLE nova (id INTEGER);' }
+    ])
+
+    const rows = db
+      .prepare<[], { name: string; checksum: string | null }>(
+        'SELECT name, checksum FROM schema_migrations ORDER BY name'
+      )
+      .all()
+    expect(rows).toHaveLength(2)
+    expect(
+      rows.every((row) => typeof row.checksum === 'string' && row.checksum.length === 64)
+    ).toBe(true)
+
+    // Re-running with the same SQL is a no-op, not a migration (table exists).
+    expect(() =>
+      applyPendingMigrations(db, [
+        { name: '001_legado.sql', sql: 'CREATE TABLE legado (id INTEGER);' }
+      ])
+    ).not.toThrow()
+  })
+
+  it('refuses to run when an applied migration file was edited afterwards', () => {
+    applyPendingMigrations(db, [{ name: '001_base.sql', sql: 'CREATE TABLE base (id INTEGER);' }])
+
+    expect(() =>
+      applyPendingMigrations(db, [
+        { name: '001_base.sql', sql: 'CREATE TABLE base (id INTEGER, extra TEXT);' }
+      ])
+    ).toThrow('foi alterada depois de aplicada')
   })
 })
