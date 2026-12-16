@@ -62,6 +62,7 @@ export function DailyLogTab({
 }: DailyLogTabProps): React.JSX.Element {
   const [editingActivity, setEditingActivity] = useState<DailyActivity | null>(null)
   const [activityDate, setActivityDate] = useState(getTodayIsoDate)
+  const [activityTitle, setActivityTitle] = useState('')
   const [activityDescription, setActivityDescription] = useState('')
   const [activityHoursWorked, setActivityHoursWorked] = useState('0')
   const [activityStartTime, setActivityStartTime] = useState('')
@@ -154,6 +155,7 @@ export function DailyLogTab({
     (activityDate !== editingActivity.activity_date ||
       activityStartTime !== (editingActivity.start_time ?? '') ||
       activityEndTime !== (editingActivity.end_time ?? '') ||
+      activityTitle !== editingActivity.title ||
       activityDescription !== editingActivity.description ||
       Number(activityHoursWorked) !== editingActivity.hours_worked ||
       activityCollaboratorId !== editingActivity.collaborator_id)
@@ -169,6 +171,7 @@ export function DailyLogTab({
   function resetForm(): void {
     setEditingActivity(null)
     setActivityDate(getTodayIsoDate())
+    setActivityTitle('')
     setActivityDescription('')
     setActivityHoursWorked('0')
     setActivityStartTime('')
@@ -180,6 +183,7 @@ export function DailyLogTab({
   function openEditForm(activity: DailyActivity): void {
     setEditingActivity(activity)
     setActivityDate(activity.activity_date)
+    setActivityTitle(activity.title)
     setActivityDescription(activity.description)
     setActivityHoursWorked(activity.hours_worked.toString())
     setActivityStartTime(activity.start_time ?? '')
@@ -204,6 +208,10 @@ export function DailyLogTab({
     event.preventDefault()
     setError(null)
 
+    if (!activityTitle.trim()) {
+      setError('Informe o título da atividade.')
+      return
+    }
     if (!activityDescription.trim()) {
       setError('Descreva o que foi feito nesta data.')
       return
@@ -228,6 +236,7 @@ export function DailyLogTab({
         activity_date: activityDate,
         start_time: activityStartTime || null,
         end_time: activityEndTime || null,
+        title: activityTitle.trim(),
         description: activityDescription.trim(),
         hours_worked: Number(activityHoursWorked)
       }
@@ -242,12 +251,13 @@ export function DailyLogTab({
 
   function handleExportActivities(): void {
     downloadCsv(`atividades-projeto-${projectId}.csv`, [
-      ['Data', 'Início', 'Fim', 'Colaborador', 'Horas trabalhadas', 'Valor', 'Atividade'],
+      ['Data', 'Início', 'Fim', 'Colaborador', 'Título', 'Horas trabalhadas', 'Valor', 'Descrição'],
       ...filteredActivities.map((activity) => [
         activity.activity_date,
         activity.start_time ?? '',
         activity.end_time ?? '',
         activity.collaborator_name ?? 'Projeto',
+        activity.title,
         formatHoursWorked(activity.hours_worked),
         activity.total_payment.toFixed(2).replace('.', ','),
         activity.description
@@ -408,6 +418,18 @@ export function DailyLogTab({
             horários iguais de colaboradores contam uma única vez no total de horas do projeto.
           </p>
           <div className="form-field">
+            <label htmlFor="activity-title">Título da atividade</label>
+            <input
+              id="activity-title"
+              type="text"
+              maxLength={200}
+              value={activityTitle}
+              onChange={(event) => setActivityTitle(event.target.value)}
+              required
+              disabled={isSaving}
+            />
+          </div>
+          <div className="form-field">
             <label htmlFor="activity-description">O que foi feito</label>
             <textarea
               id="activity-description"
@@ -497,6 +519,7 @@ export function DailyLogTab({
                 <tr>
                   <th scope="col">Data</th>
                   <th scope="col">Colaborador</th>
+                  <th scope="col">Título</th>
                   <th scope="col">Horas / pagamento</th>
                   <th scope="col">O que foi feito</th>
                   <th scope="col">Ações</th>
@@ -524,6 +547,7 @@ export function DailyLogTab({
                       )}
                     </td>
                     <td>{activity.collaborator_name ?? 'Projeto'}</td>
+                    <td className="activity-title">{activity.title}</td>
                     <td>
                       {formatHoursWorked(activity.hours_worked)}h -{' '}
                       {formatCurrencyBRL(activity.total_payment)}
@@ -596,7 +620,7 @@ export function DailyLogTab({
               {documentActivityOptions.map((activity) => (
                 <option key={activity.id} value={activity.id}>
                   {formatDateBR(activity.activity_date)} — {activity.collaborator_name ?? 'Projeto'}{' '}
-                  — {activity.description.slice(0, 60)}
+                  — {activity.title}
                 </option>
               ))}
             </select>

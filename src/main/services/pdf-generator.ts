@@ -148,17 +148,18 @@ function renderReport(
     y
   )
 
-  const activityWidths = [76, 120, contentWidth - 76 - 120 - 86 - 104, 86, 104]
+  const activityWidths = [70, 100, 95, contentWidth - 70 - 100 - 95 - 62 - 78, 62, 78]
   y = drawTable(
     document,
     projectName,
     'Atividades',
-    ['Data', 'Colaborador', 'Atividade', 'Horas', 'Valor'],
+    ['Data', 'Colaborador', 'Título', 'Atividade', 'Horas', 'Valor'],
     projectData.activities.map((activity) => [
       activity.start_time && activity.end_time
         ? `${formatReportDate(activity.activity_date)} (${activity.start_time}–${activity.end_time})`
         : formatReportDate(activity.activity_date),
       activity.collaborator_name ?? 'Projeto',
+      activity.title,
       activity.description,
       `${hoursFormatter.format(activity.hours_worked)} h`,
       currencyFormatter.format(activity.total_payment)
@@ -184,7 +185,7 @@ function renderReport(
   y = drawTable(
     document,
     projectName,
-    'Reuniões',
+    'Eventos',
     ['Data', 'Assunto', 'Relatório'],
     projectData.meetings.map((meeting) => [
       meeting.start_time && meeting.end_time
@@ -309,7 +310,7 @@ const taskStatusLabels: Record<string, string> = {
 }
 
 const eventTypeLabels: Record<string, string> = {
-  reuniao: 'Reunião',
+  reuniao: 'Evento',
   prazo: 'Prazo',
   entrega: 'Entrega'
 }

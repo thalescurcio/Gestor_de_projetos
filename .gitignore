@@ -1,9 +1,16 @@
 node_modules
 dist
 out
+coverage/
 .DS_Store
 .eslintcache
 *.log*
 .env
 .env.*
 !.env.example
+# Credenciais/dados locais de ferramentas (nunca versionar)
+.codex_pessoal/
+# Relatórios de auditoria gerados localmente
+audit.json
+# Planilhas CSV de dados pessoais na raiz (horas reais de pessoas)
+/*.csv

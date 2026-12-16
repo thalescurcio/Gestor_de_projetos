@@ -54,7 +54,7 @@ interface ProjectDashboardTabProps {
 }
 
 const eventTypeLabels: Record<ProjectEvent['event_type'], string> = {
-  reuniao: 'Reunião',
+  reuniao: 'Evento',
   prazo: 'Prazo',
   entrega: 'Entrega'
 }

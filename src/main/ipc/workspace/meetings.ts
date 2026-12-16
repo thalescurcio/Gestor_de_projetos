@@ -32,7 +32,7 @@ export function registerMeetingReportHandlers(database: Database.Database): void
 
   ipcMain.handle('meeting-reports:create', (_event, value: unknown): MeetingReport => {
     if (!isMeetingReportInput(value)) {
-      throw new Error('Os dados do relatório de reunião são inválidos.')
+      throw new Error('Os dados do relatório de evento são inválidos.')
     }
 
     const input = validateMeetingReportInput(value)
@@ -56,7 +56,7 @@ export function registerMeetingReportHandlers(database: Database.Database): void
 
   ipcMain.handle('meeting-reports:update', (_event, value: unknown): MeetingReport => {
     if (!isUpdateMeetingReportInput(value)) {
-      throw new Error('Os dados do relatório de reunião são inválidos.')
+      throw new Error('Os dados do relatório de evento são inválidos.')
     }
 
     const input = validateMeetingReportInput(value)
@@ -77,14 +77,14 @@ export function registerMeetingReportHandlers(database: Database.Database): void
         input.project_id
       )
 
-    if (result.changes === 0) throw new Error('O relatório de reunião não foi encontrado.')
+    if (result.changes === 0) throw new Error('O relatório de evento não foi encontrado.')
     return getMeetingReport(database, input.project_id, value.id)
   })
 
   ipcMain.handle('meeting-reports:delete', (_event, value: unknown): void => {
     const input = asRecord(value)
-    if (!input) throw new Error('Os dados do relatório de reunião são inválidos.')
-    const id = requireId(input.id, 'relatório de reunião')
+    if (!input) throw new Error('Os dados do relatório de evento são inválidos.')
+    const id = requireId(input.id, 'relatório de evento')
     const projectId = requireId(input.project_id, 'projeto')
     deleteMeetingReport(database, id, projectId)
   })
@@ -99,7 +99,7 @@ export function deleteMeetingReport(
     .prepare<[number, number]>('DELETE FROM meeting_reports WHERE id = ? AND project_id = ?')
     .run(id, projectId)
   if (result.changes === 0) {
-    throw new Error('O relatório de reunião não foi encontrado neste projeto.')
+    throw new Error('O relatório de evento não foi encontrado neste projeto.')
   }
 }
 
@@ -122,10 +122,10 @@ function isUpdateMeetingReportInput(value: unknown): value is UpdateMeetingRepor
 
 function validateMeetingReportInput(input: MeetingReportInput): MeetingReportInput {
   const validatedInput = { ...input, title: input.title.trim(), report: input.report.trim() }
-  if (!validatedInput.title) throw new Error('Informe um título para a reunião.')
+  if (!validatedInput.title) throw new Error('Informe um título para o evento.')
   if (!validatedInput.report) throw new Error('Informe o conteúdo do relatório.')
   if (validatedInput.title.length > 200) {
-    throw new Error('O título da reunião excede o limite de 200 caracteres.')
+    throw new Error('O título do evento excede o limite de 200 caracteres.')
   }
   if (validatedInput.report.length > 10000) {
     throw new Error('O relatório excede o limite de 10000 caracteres.')
@@ -145,6 +145,6 @@ function getMeetingReport(
        FROM meeting_reports WHERE project_id = ? AND id = ?`
     )
     .get(projectId, reportId)
-  if (!report) throw new Error('Não foi possível recuperar o relatório de reunião.')
+  if (!report) throw new Error('Não foi possível recuperar o relatório de evento.')
   return report
 }

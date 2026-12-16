@@ -51,6 +51,7 @@ export interface DailyActivity {
   activity_date: string
   start_time: string | null
   end_time: string | null
+  title: string
   description: string
   hours_worked: number
   hourly_rate_snapshot: number
@@ -65,6 +66,7 @@ export interface DailyActivityInput {
   activity_date: string
   start_time: string | null
   end_time: string | null
+  title: string
   description: string
   hours_worked: number
 }
@@ -80,6 +82,7 @@ export interface DeleteDailyActivityInput {
 
 export interface DailyActivityImportRow {
   activity_date: string
+  title: string
   description: string
   hours_worked: number
 }

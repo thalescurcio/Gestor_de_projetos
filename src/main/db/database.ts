@@ -24,6 +24,7 @@ import timesDescriptionSubscriptionMigration from './migrations/019_times_descri
 import correctionRecordsMigration from './migrations/020_correction_records.sql?raw'
 import referenceCategoryMigration from './migrations/021_reference_category.sql?raw'
 import expenseDocumentationTypeMigration from './migrations/022_expense_documentation_type.sql?raw'
+import dailyActivityTitleMigration from './migrations/023_daily_activity_title.sql?raw'
 import { applyPendingMigrations } from './migrations-runner'
 
 // Note: there is intentionally no 006 migration — that number was skipped
@@ -49,7 +50,8 @@ const migrations = [
   { name: '019_times_description_subscription.sql', sql: timesDescriptionSubscriptionMigration },
   { name: '020_correction_records.sql', sql: correctionRecordsMigration },
   { name: '021_reference_category.sql', sql: referenceCategoryMigration },
-  { name: '022_expense_documentation_type.sql', sql: expenseDocumentationTypeMigration }
+  { name: '022_expense_documentation_type.sql', sql: expenseDocumentationTypeMigration },
+  { name: '023_daily_activity_title.sql', sql: dailyActivityTitleMigration }
 ]
 
 export function initializeDatabase(): Database.Database {

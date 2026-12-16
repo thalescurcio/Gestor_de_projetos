@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import globalSearchMigration from '../db/migrations/009_global_search.sql?raw'
 import renameBureaucraticMigration from '../db/migrations/011_rename_bureaucratic.sql?raw'
 import globalSearchExpansionMigration from '../db/migrations/017_global_search_expansion.sql?raw'
+import dailyActivityTitleMigration from '../db/migrations/023_daily_activity_title.sql?raw'
 import { searchGlobalDatabase } from './global-search'
 
 describe('searchGlobalDatabase', () => {
@@ -52,7 +53,8 @@ describe('searchGlobalDatabase', () => {
         project_id INTEGER NOT NULL,
         collaborator_id INTEGER,
         activity_date TEXT NOT NULL,
-        description TEXT NOT NULL
+        description TEXT NOT NULL,
+        hours_worked REAL NOT NULL DEFAULT 0
       );
       CREATE TABLE collaborator_tasks (
         id INTEGER PRIMARY KEY,
@@ -87,6 +89,7 @@ describe('searchGlobalDatabase', () => {
     database.exec(globalSearchMigration)
     database.exec(renameBureaucraticMigration)
     database.exec(globalSearchExpansionMigration)
+    database.exec(dailyActivityTitleMigration)
     database.exec(`
       INSERT INTO projects (id, name, description, status, created_at, updated_at)
       VALUES (1, 'Patente de produto', 'Projeto de teste', 'Ativo', '2026-01-01', '2026-01-01');
@@ -224,8 +227,8 @@ describe('searchGlobalDatabase', () => {
       INSERT INTO project_collaborators (project_id, collaborator_id) VALUES (1, 7);
       INSERT INTO meeting_reports (id, project_id, title, report)
       VALUES (1, 1, 'Reunião do motor', 'Discutido o motor principal');
-      INSERT INTO daily_activities (id, project_id, collaborator_id, activity_date, description)
-      VALUES (1, 1, 7, '2026-01-05', 'Montagem do motor');
+      INSERT INTO daily_activities (id, project_id, collaborator_id, activity_date, title, description)
+      VALUES (1, 1, 7, '2026-01-05', 'Montagem do motor', 'Detalhes da montagem do motor');
       INSERT INTO collaborator_tasks (id, project_id, collaborator_id, title, description, due_date)
       VALUES (1, 1, 7, 'Testar motor', 'Bancada', '2026-01-20');
       INSERT INTO project_events (id, project_id, title, description, event_date, event_time)

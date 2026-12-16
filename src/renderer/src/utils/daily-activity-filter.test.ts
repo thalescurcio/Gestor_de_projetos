@@ -14,6 +14,7 @@ function makeActivity(overrides: Partial<DailyActivity>): DailyActivity {
     collaborator_id: 10,
     collaborator_name: 'Ana Souza',
     activity_date: '2026-12-01',
+    title: 'Atividade',
     description: 'Atividade',
     hours_worked: 2,
     hourly_rate_snapshot: 50,
@@ -156,6 +157,17 @@ describe('filterDailyActivities', () => {
     expect(filterDailyActivities(activities, { today, search: 'BRUNO' }).map((a) => a.id)).toEqual([
       2
     ])
+  })
+
+  it('matches the search in the activity title', () => {
+    const withTitledActivity = [
+      ...activities,
+      makeActivity({ id: 6, title: 'Orçamento aprovado', description: 'Sem detalhes adicionais' })
+    ]
+
+    expect(
+      filterDailyActivities(withTitledActivity, { today, search: 'orcamento' }).map((a) => a.id)
+    ).toEqual([6])
   })
 
   it('combines collaborator, period and search filters', () => {

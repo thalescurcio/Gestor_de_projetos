@@ -34,7 +34,8 @@ const ALL_MIGRATION_NAMES = [
   '019_times_description_subscription.sql',
   '020_correction_records.sql',
   '021_reference_category.sql',
-  '022_expense_documentation_type.sql'
+  '022_expense_documentation_type.sql',
+  '023_daily_activity_title.sql'
 ]
 
 function buildDatabaseUpTo010(): Database.Database {
@@ -608,6 +609,59 @@ describe('migration 022 — documentation expense type', () => {
           )
           .all()
       ).toHaveLength(1)
+    } finally {
+      db.close()
+    }
+  })
+})
+
+// ─── Migration 023: activity title ─────────────────────────────────────────
+
+describe('migration 023 — activity title', () => {
+  it('backfills titles and keeps the dedup and search indexes in sync', () => {
+    const db = new Database(':memory:')
+    try {
+      const upTo022 = ALL_MIGRATION_NAMES.filter((name) => name !== '023_daily_activity_title.sql')
+      applyPendingMigrations(
+        db,
+        upTo022.map((name) => ({ name, sql: sql(name) }))
+      )
+
+      db.prepare("INSERT INTO projects (name, status) VALUES ('P23', 'Ativo')").run()
+      const projectId = Number(db.prepare('SELECT id FROM projects').pluck().get())
+      db.prepare(
+        `INSERT INTO daily_activities
+           (project_id, activity_date, description, hours_worked, hourly_rate_snapshot, total_payment)
+         VALUES (?, '2026-01-10', 'Montagem do painel elétrico', 2, 0, 0)`
+      ).run(projectId)
+
+      applyPendingMigrations(db, [
+        {
+          name: '023_daily_activity_title.sql',
+          sql: sql('023_daily_activity_title.sql')
+        }
+      ])
+
+      expect(db.prepare('SELECT title FROM daily_activities').pluck().get()).toBe(
+        'Montagem do painel elétrico'
+      )
+      expect(
+        db.prepare("SELECT rowid FROM daily_activities_search_fts WHERE title MATCH 'painel'").all()
+      ).toHaveLength(1)
+
+      db.prepare("UPDATE daily_activities SET title = 'Revisão do painel'").run()
+      expect(
+        db
+          .prepare("SELECT rowid FROM daily_activities_search_fts WHERE title MATCH 'revisao'")
+          .all()
+      ).toHaveLength(1)
+      expect(
+        db
+          .prepare(
+            "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_daily_activities_import_dedup'"
+          )
+          .get()
+      ).toBeDefined()
     } finally {
       db.close()
     }

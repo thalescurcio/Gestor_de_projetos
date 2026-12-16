@@ -171,7 +171,7 @@ export function GlobalSearch({ onNavigate }: GlobalSearchProps): React.JSX.Eleme
         )
       },
       {
-        label: 'Reuniões',
+        label: 'Eventos',
         options: createOptions(
           matchOptions(results.meetings, 'meetings', 'meeting', true),
           'meeting'

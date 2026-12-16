@@ -95,6 +95,7 @@ function createActivity(overrides: Partial<DailyActivity>): DailyActivity {
     collaborator_id: 10,
     collaborator_name: 'Ana Souza',
     activity_date: '2026-01-10',
+    title: 'Atividade',
     description: 'Atividade',
     hours_worked: 2,
     hourly_rate_snapshot: 50,

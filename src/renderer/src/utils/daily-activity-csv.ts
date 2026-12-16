@@ -34,6 +34,13 @@ export function parseDailyActivityRows(
     'horas',
     'tempo'
   ])
+  const titleIndex = findHeader(headers, [
+    'title',
+    'titulo',
+    'titulo_da_atividade',
+    'assunto',
+    'resumo'
+  ])
   const descriptionIndex = findHeader(headers, [
     'description',
     'descricao',
@@ -59,6 +66,7 @@ export function parseDailyActivityRows(
     const activityDate = normalizeDailyActivityDate(row[dateIndex]?.trim() ?? '')
     const hoursWorked = parseDailyActivityHours(row[hoursIndex] ?? '')
     const description = row[descriptionIndex]?.trim() ?? ''
+    const title = titleIndex >= 0 ? (row[titleIndex]?.trim() ?? '') : ''
 
     if (!activityDate) {
       throw new Error(
@@ -69,9 +77,13 @@ export function parseDailyActivityRows(
       throw new Error(`As horas na linha ${index + 1} devem ser um número igual ou maior que zero.`)
     }
     if (!description) throw new Error(`A descrição na linha ${index + 1} está vazia.`)
+    if (title.length > 200) {
+      throw new Error(`O título na linha ${index + 1} excede 200 caracteres.`)
+    }
 
     activities.push({
       activity_date: activityDate,
+      title: title || deriveActivityTitle(description),
       description,
       hours_worked: hoursWorked
     })
@@ -82,6 +94,15 @@ export function parseDailyActivityRows(
 
   if (activities.length === 0) throw new Error(`O arquivo ${sourceName} não contém atividades.`)
   return activities
+}
+
+export function deriveActivityTitle(description: string): string {
+  const singleLine = description.replace(/\s+/g, ' ').trim()
+  if (singleLine.length <= 120) return singleLine
+
+  const truncated = singleLine.slice(0, 120)
+  const lastSpace = truncated.lastIndexOf(' ')
+  return (lastSpace > 60 ? truncated.slice(0, lastSpace) : truncated).trim()
 }
 
 export function normalizeDailyActivityDate(value: string): string | null {
@@ -267,6 +288,7 @@ function parseControlHoursExport(rows: string[][]): DailyActivityImportRow[] {
 
     activities.push({
       activity_date: activityDate,
+      title: deriveActivityTitle(description),
       hours_worked: hoursWorked,
       description
     })

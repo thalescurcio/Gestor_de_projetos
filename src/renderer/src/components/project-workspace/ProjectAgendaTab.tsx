@@ -37,7 +37,7 @@ function getEventTypeLabel(type: ProjectEventType): string {
 
 const weekdays = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
 const eventTypeOptions: { value: ProjectEventType; label: string }[] = [
-  { value: 'reuniao', label: 'Reunião' },
+  { value: 'reuniao', label: 'Evento' },
   { value: 'prazo', label: 'Prazo' },
   { value: 'entrega', label: 'Entrega' }
 ]

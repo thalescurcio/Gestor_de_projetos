@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseDailyActivityCsv } from './daily-activity-csv'
+import { deriveActivityTitle, parseDailyActivityCsv } from './daily-activity-csv'
 
 describe('parseDailyActivityCsv', () => {
   it('parses quoted comma-delimited activity descriptions and a UTF-8 BOM', () => {
@@ -10,6 +10,7 @@ describe('parseDailyActivityCsv', () => {
     ).toEqual([
       {
         activity_date: '2025-10-17',
+        title: 'Ajustes, laudo e impressão',
         hours_worked: 2,
         description: 'Ajustes, laudo e impressão'
       }
@@ -22,8 +23,24 @@ describe('parseDailyActivityCsv', () => {
     ).toEqual([
       {
         activity_date: '2026-02-14',
+        title: 'Atividade importada',
         hours_worked: 1.28,
         description: 'Atividade importada'
+      }
+    ])
+  })
+
+  it('uses an explicit title column when the file provides one', () => {
+    expect(
+      parseDailyActivityCsv(
+        'data;titulo;descrição;horas\n2026-02-14;Revisão final;Ajustes no laudo e impressão;1,28'
+      )
+    ).toEqual([
+      {
+        activity_date: '2026-02-14',
+        title: 'Revisão final',
+        hours_worked: 1.28,
+        description: 'Ajustes no laudo e impressão'
       }
     ])
   })
@@ -34,6 +51,7 @@ describe('parseDailyActivityCsv', () => {
     ).toEqual([
       {
         activity_date: '2025-10-17',
+        title: 'Atividade importada',
         hours_worked: 2.5,
         description: 'Atividade importada'
       }
@@ -59,12 +77,15 @@ describe('parseDailyActivityCsv', () => {
     expect(parseDailyActivityCsv(lines.map((line) => `"${line}"`).join('\n'))).toEqual([
       {
         activity_date: '2025-10-12',
+        title:
+          'LIGAÇÃO DO CIRCUITO: descrição inicial, continuação da descrição. sensores e alimentação externa.',
         hours_worked: 0.5,
         description:
           'LIGAÇÃO DO CIRCUITO: descrição inicial, continuação da descrição. sensores e alimentação externa.'
       },
       {
         activity_date: '2025-11-05',
+        title: 'AJUSTE DO CIRCUITO: solda dos resistores. placa e conexões.',
         hours_worked: 4,
         description: 'AJUSTE DO CIRCUITO: solda dos resistores. placa e conexões.'
       }
@@ -81,6 +102,9 @@ describe('parseDailyActivityCsv', () => {
     expect(() => parseDailyActivityCsv('date,hours,description\n2025-02-28,1,"Registro')).toThrow(
       'aspas sem fechamento'
     )
+    expect(() =>
+      parseDailyActivityCsv(`date,titulo,horas,description\n2025-02-28,${'a'.repeat(201)},1,Rotina`)
+    ).toThrow('O título na linha 2 excede 200 caracteres.')
   })
 
   it('rejects files that exceed the activity import limit', () => {
@@ -91,5 +115,20 @@ describe('parseDailyActivityCsv', () => {
     expect(() =>
       parseDailyActivityCsv(`activity_date,hours_worked,description\n${rows.join('\n')}`)
     ).toThrow('no máximo 500 atividades')
+  })
+})
+
+describe('deriveActivityTitle', () => {
+  it('keeps short descriptions untouched', () => {
+    expect(deriveActivityTitle('  Ajuste   do laudo ')).toBe('Ajuste do laudo')
+  })
+
+  it('truncates long descriptions on a word boundary', () => {
+    const description = `${'palavra '.repeat(30)}fim`
+    const title = deriveActivityTitle(description)
+
+    expect(title.length).toBeLessThanOrEqual(120)
+    expect(title.endsWith(' ')).toBe(false)
+    expect(description.startsWith(title)).toBe(true)
   })
 })

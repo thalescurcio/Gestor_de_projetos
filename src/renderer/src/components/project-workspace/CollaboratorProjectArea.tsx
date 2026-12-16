@@ -52,6 +52,7 @@ interface CollaboratorProjectAreaProps {
 
 type TaskStatus = CollaboratorTask['status']
 const maximumActivityImportFileSize = 25 * 1024 * 1024
+const activityDescriptionPreviewLength = 180
 
 const taskStatusLabels: Record<TaskStatus, string> = {
   pending: 'Pendente',
@@ -61,11 +62,13 @@ const taskStatusLabels: Record<TaskStatus, string> = {
 
 function getActivityImportRowErrors(activity: DailyActivityImportRow): {
   date: boolean
+  title: boolean
   hours: boolean
   description: boolean
 } {
   return {
     date: activity.activity_date === '',
+    title: activity.title.trim() === '',
     hours: !Number.isFinite(activity.hours_worked) || activity.hours_worked < 0,
     description: activity.description.trim() === ''
   }
@@ -96,11 +99,16 @@ export function CollaboratorProjectArea({
   onBack
 }: CollaboratorProjectAreaProps): React.JSX.Element {
   const [activityDate, setActivityDate] = useState(getTodayIsoDate)
+  const [activityTitle, setActivityTitle] = useState('')
   const [activityDescription, setActivityDescription] = useState('')
   const [activityHoursWorked, setActivityHoursWorked] = useState('0')
   const [activityStartTime, setActivityStartTime] = useState('')
   const [activityEndTime, setActivityEndTime] = useState('')
   const [editingActivity, setEditingActivity] = useState<DailyActivity | null>(null)
+  const [isActivityDescriptionExpanded, setIsActivityDescriptionExpanded] = useState(false)
+  const [expandedActivityDescriptionIds, setExpandedActivityDescriptionIds] = useState<Set<number>>(
+    () => new Set()
+  )
   const [activityError, setActivityError] = useState<string | null>(null)
   const [discardTarget, setDiscardTarget] = useState<'activity' | 'task' | null>(null)
   const [activityToDelete, setActivityToDelete] = useState<DailyActivity | null>(null)
@@ -231,7 +239,7 @@ export function CollaboratorProjectArea({
   const invalidActivityImportRows = useMemo(
     () =>
       (activityImportRowErrors ?? []).flatMap((errors, index) =>
-        errors.date || errors.hours || errors.description ? [index + 1] : []
+        errors.date || errors.title || errors.hours || errors.description ? [index + 1] : []
       ),
     [activityImportRowErrors]
   )
@@ -241,6 +249,7 @@ export function CollaboratorProjectArea({
     (activityDate !== editingActivity.activity_date ||
       activityStartTime !== (editingActivity.start_time ?? '') ||
       activityEndTime !== (editingActivity.end_time ?? '') ||
+      activityTitle !== editingActivity.title ||
       activityDescription !== editingActivity.description ||
       Number(activityHoursWorked) !== editingActivity.hours_worked)
 
@@ -254,22 +263,46 @@ export function CollaboratorProjectArea({
 
   function resetActivityForm(): void {
     setActivityDate(getTodayIsoDate())
+    setActivityTitle('')
     setActivityDescription('')
     setActivityHoursWorked('0')
     setActivityStartTime('')
     setActivityEndTime('')
     setEditingActivity(null)
+    setIsActivityDescriptionExpanded(false)
     setActivityError(null)
   }
 
   function openActivityForEdit(activity: DailyActivity): void {
     setActivityDate(activity.activity_date)
+    setActivityTitle(activity.title)
     setActivityDescription(activity.description)
     setActivityHoursWorked(activity.hours_worked.toString())
     setActivityStartTime(activity.start_time ?? '')
     setActivityEndTime(activity.end_time ?? '')
     setEditingActivity(activity)
+    setIsActivityDescriptionExpanded(false)
     setActivityError(null)
+  }
+
+  function toggleActivityDescription(activityId: number): void {
+    setExpandedActivityDescriptionIds((current) => {
+      const next = new Set(current)
+      if (next.has(activityId)) {
+        next.delete(activityId)
+      } else {
+        next.add(activityId)
+      }
+      return next
+    })
+  }
+
+  function isActivityDescriptionLong(description: string): boolean {
+    return description.length > activityDescriptionPreviewLength
+  }
+
+  function getActivityDescriptionPreview(description: string): string {
+    return `${description.slice(0, activityDescriptionPreviewLength).trimEnd()}…`
   }
 
   function handleActivityStartTimeChange(value: string): void {
@@ -288,6 +321,10 @@ export function CollaboratorProjectArea({
     event.preventDefault()
     setActivityError(null)
 
+    if (!activityTitle.trim()) {
+      setActivityError('Informe o título da atividade.')
+      return
+    }
     if (!activityDescription.trim()) {
       setActivityError('Descreva o que foi feito nesta data.')
       return
@@ -312,6 +349,7 @@ export function CollaboratorProjectArea({
         activity_date: activityDate,
         start_time: activityStartTime || null,
         end_time: activityEndTime || null,
+        title: activityTitle.trim(),
         description: activityDescription.trim(),
         hours_worked: Number(activityHoursWorked)
       }
@@ -602,7 +640,7 @@ export function CollaboratorProjectArea({
                 {invalidActivityImportRows.length > 0 && (
                   <p className="form-error" role="alert">
                     Corrija as linhas {invalidActivityImportRows.join(', ')} antes de importar:
-                    data, descrição e horas iguais ou maiores que zero são obrigatórios.
+                    data, título, descrição e horas iguais ou maiores que zero são obrigatórios.
                   </p>
                 )}
               </div>
@@ -654,6 +692,7 @@ export function CollaboratorProjectArea({
                   <tr>
                     <th scope="col">Data</th>
                     <th scope="col">Horas</th>
+                    <th scope="col">Título</th>
                     <th scope="col">Atividade</th>
                     <th scope="col">Ação</th>
                   </tr>
@@ -686,6 +725,19 @@ export function CollaboratorProjectArea({
                             updateActivityImportRow(index, {
                               hours_worked: Number(event.target.value)
                             })
+                          }
+                        />
+                      </td>
+                      <td>
+                        <input
+                          type="text"
+                          aria-label={`Título da atividade ${index + 1}`}
+                          aria-invalid={activityImportRowErrors?.[index]?.title ?? false}
+                          maxLength={200}
+                          value={activity.title}
+                          disabled={isSaving || isImportingActivities}
+                          onChange={(event) =>
+                            updateActivityImportRow(index, { title: event.target.value })
                           }
                         />
                       </td>
@@ -771,10 +823,34 @@ export function CollaboratorProjectArea({
             </div>
           </div>
           <div className="form-field">
-            <label htmlFor="collaborator-activity-description">O que foi feito</label>
+            <label htmlFor="collaborator-activity-title">Título da atividade</label>
+            <input
+              id="collaborator-activity-title"
+              type="text"
+              maxLength={200}
+              value={activityTitle}
+              onChange={(event) => setActivityTitle(event.target.value)}
+              required
+              disabled={isSaving}
+            />
+          </div>
+          <div className="form-field">
+            <div className="form-field-label-row">
+              <label htmlFor="collaborator-activity-description">O que foi feito</label>
+              <button
+                className="description-toggle-button"
+                type="button"
+                onClick={() => setIsActivityDescriptionExpanded((current) => !current)}
+                aria-expanded={isActivityDescriptionExpanded}
+                aria-controls="collaborator-activity-description"
+                disabled={isSaving}
+              >
+                {isActivityDescriptionExpanded ? 'Recolher' : 'Expandir'}
+              </button>
+            </div>
             <textarea
               id="collaborator-activity-description"
-              rows={3}
+              rows={isActivityDescriptionExpanded ? 10 : 3}
               value={activityDescription}
               onChange={(event) => setActivityDescription(event.target.value)}
               required
@@ -852,7 +928,30 @@ export function CollaboratorProjectArea({
                       ? ` · ${activity.start_time}–${activity.end_time}`
                       : ''}
                   </time>
-                  <p>{activity.description}</p>
+                  <p className="activity-title">{activity.title}</p>
+                  <p>
+                    {expandedActivityDescriptionIds.has(activity.id) ||
+                    !isActivityDescriptionLong(activity.description)
+                      ? activity.description
+                      : getActivityDescriptionPreview(activity.description)}
+                  </p>
+                  {isActivityDescriptionLong(activity.description) && (
+                    <div className="activity-description-toggle">
+                      <button
+                        className="description-toggle-button"
+                        type="button"
+                        onClick={() => toggleActivityDescription(activity.id)}
+                        aria-expanded={expandedActivityDescriptionIds.has(activity.id)}
+                        aria-label={`${
+                          expandedActivityDescriptionIds.has(activity.id) ? 'Recolher' : 'Expandir'
+                        } descrição da atividade de ${formatDateBR(activity.activity_date)}`}
+                      >
+                        {expandedActivityDescriptionIds.has(activity.id)
+                          ? 'Recolher descrição'
+                          : 'Expandir descrição'}
+                      </button>
+                    </div>
+                  )}
                   <p>
                     {formatHoursWorked(activity.hours_worked)}h -{' '}
                     {formatCurrencyBRL(activity.total_payment)}

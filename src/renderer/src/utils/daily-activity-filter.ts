@@ -70,7 +70,7 @@ export function filterDailyActivities(
     if (endDate !== null && activity.activity_date > endDate) return false
     if (normalizedSearch !== '') {
       const haystack = normalizeSearchText(
-        `${activity.description} ${activity.collaborator_name ?? ''}`
+        `${activity.title} ${activity.description} ${activity.collaborator_name ?? ''}`
       )
       if (!haystack.includes(normalizedSearch)) return false
     }

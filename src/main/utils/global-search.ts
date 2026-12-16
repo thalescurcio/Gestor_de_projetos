@@ -84,8 +84,9 @@ const searchQuery = `
   )
   UNION ALL
   SELECT * FROM (
-    SELECT 'activity' AS result_type, a.id AS result_id, a.description AS title,
-           COALESCE(c.name, 'Projeto') || ' · ' || a.activity_date AS subtitle,
+    SELECT 'activity' AS result_type, a.id AS result_id, a.title AS title,
+           COALESCE(c.name, 'Projeto') || ' · ' || a.activity_date || ' · ' ||
+             substr(a.description, 1, 60) AS subtitle,
            a.collaborator_id AS collaborator_id, NULL AS event_date,
            ${projectColumns}, daily_activities_search_fts.rank AS rank
     FROM daily_activities_search_fts

@@ -67,7 +67,7 @@ function loadProjectReportData(database: Database.Database, projectId: number): 
   const activities = database
     .prepare<[number], ProjectReportActivity>(
       `SELECT a.activity_date, a.start_time, a.end_time, c.name AS collaborator_name,
-              a.description, a.hours_worked, a.total_payment
+              a.title, a.description, a.hours_worked, a.total_payment
        FROM daily_activities a
        LEFT JOIN collaborators c ON c.id = a.collaborator_id
        WHERE a.project_id = ?

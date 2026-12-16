@@ -3,6 +3,7 @@ import pdfWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 import readXlsxFile from 'read-excel-file/browser'
 import { recognizePdfPages } from './ocr'
 import {
+  deriveActivityTitle,
   normalizeDailyActivityDate,
   parseDailyActivityCsv,
   parseDailyActivityHours,
@@ -147,6 +148,7 @@ export function parseDailyActivityPdfText(text: string): DailyActivityImportRow[
     }
     activities.push({
       activity_date: current.date,
+      title: deriveActivityTitle(current.description.join(' ')),
       hours_worked: current.hours,
       description: current.description.join(' ').trim()
     })
@@ -275,7 +277,12 @@ function parseInlinePdfRow(line: string): DailyActivityImportRow | null {
   const hours = parseDailyActivityHours(match[3])
   const description = match[2].trim()
   if (!activityDate || hours === null || !description) return null
-  return { activity_date: activityDate, hours_worked: hours, description }
+  return {
+    activity_date: activityDate,
+    title: deriveActivityTitle(description),
+    hours_worked: hours,
+    description
+  }
 }
 
 function isActivityHeader(cells: string[]): boolean {

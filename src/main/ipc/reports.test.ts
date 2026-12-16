@@ -43,6 +43,7 @@ describe('reports:generate IPC', () => {
       CREATE TABLE daily_activities (
         id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL, collaborator_id INTEGER,
         activity_date TEXT NOT NULL, start_time TEXT, end_time TEXT,
+        title TEXT NOT NULL DEFAULT '',
         description TEXT NOT NULL,
         hours_worked REAL NOT NULL, total_payment REAL NOT NULL
       );
@@ -84,8 +85,8 @@ describe('reports:generate IPC', () => {
       INSERT INTO project_expenses (project_id, expense_date, description, amount)
       VALUES (1, '2026-01-10', 'Parafusos', 100);
       INSERT INTO daily_activities
-        (project_id, collaborator_id, activity_date, description, hours_worked, total_payment)
-      VALUES (1, 2, '2026-01-05', 'Montagem inicial', 2, 100);
+        (project_id, collaborator_id, activity_date, title, description, hours_worked, total_payment)
+      VALUES (1, 2, '2026-01-05', 'Montagem inicial', 'Montagem inicial', 2, 100);
       INSERT INTO meeting_reports (project_id, meeting_date, title, report)
       VALUES (1, '2026-01-06', 'Kickoff', 'Ata inicial');
     `)

@@ -38,6 +38,7 @@ describe('daily activities import IPC', () => {
         activity_date TEXT NOT NULL,
         start_time TEXT,
         end_time TEXT,
+        title TEXT NOT NULL DEFAULT '',
         description TEXT NOT NULL,
         hours_worked REAL NOT NULL,
         hourly_rate_snapshot REAL NOT NULL,
@@ -63,11 +64,13 @@ describe('daily activities import IPC', () => {
       activities: [
         {
           activity_date: '2025-10-17',
+          title: 'Laudo técnico',
           description: 'Ajustes no laudo',
           hours_worked: 2
         },
         {
           activity_date: '2025-10-18',
+          title: 'Integração MQTT',
           description: 'Integração MQTT',
           hours_worked: 3
         }
@@ -105,6 +108,7 @@ describe('daily activities import IPC', () => {
           activity_date: activityDate,
           start_time: null,
           end_time: null,
+          title: description,
           description,
           hours_worked: 1
         }
@@ -135,8 +139,13 @@ describe('daily activities import IPC', () => {
       project_id: 1,
       collaborator_id: 2,
       activities: [
-        { activity_date: '2025-10-17', description: 'Válida', hours_worked: 2 },
-        { activity_date: '2025-02-30', description: 'Data inválida', hours_worked: 1 }
+        { activity_date: '2025-10-17', title: 'Válida', description: 'Válida', hours_worked: 2 },
+        {
+          activity_date: '2025-02-30',
+          title: 'Data inválida',
+          description: 'Data inválida',
+          hours_worked: 1
+        }
       ]
     }
     const importHandler = ipcHandlers.get('daily-activities:import')
@@ -146,6 +155,27 @@ describe('daily activities import IPC', () => {
     expect(database.prepare('SELECT COUNT(*) AS count FROM daily_activities').get()).toEqual({
       count: 0
     })
+  })
+
+  it('rejects activities without a title', () => {
+    const createHandler = ipcHandlers.get('daily-activities:create')
+    if (!createHandler) throw new Error('O handler de criação não foi registrado.')
+
+    expect(() =>
+      createHandler(
+        {},
+        {
+          project_id: 1,
+          collaborator_id: 2,
+          activity_date: '2026-01-05',
+          start_time: null,
+          end_time: null,
+          title: '   ',
+          description: 'Descrição preenchida',
+          hours_worked: 2
+        }
+      )
+    ).toThrow('Informe o título da atividade.')
   })
 
   it('deletes a daily activity scoped to its project', () => {
@@ -162,6 +192,7 @@ describe('daily activities import IPC', () => {
         activity_date: '2026-01-05',
         start_time: '14:00',
         end_time: '19:00',
+        title: 'Exclusão',
         description: 'Atividade para excluir',
         hours_worked: 5
       }
@@ -188,6 +219,7 @@ describe('daily activities import IPC', () => {
         activity_date: '2026-01-05',
         start_time: null,
         end_time: null,
+        title: 'Protegida',
         description: 'Atividade protegida',
         hours_worked: 1
       }
@@ -209,6 +241,7 @@ describe('daily activities import IPC', () => {
       project_id: 1,
       collaborator_id: 2,
       activity_date: '2026-01-05',
+      title: 'Atividade',
       description: 'Atividade',
       hours_worked: 2
     }

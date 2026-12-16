@@ -14,11 +14,13 @@ describe('parseDailyActivityPdfText', () => {
     ).toEqual([
       {
         activity_date: '2025-10-17',
+        title: 'Revisão do projeto',
         hours_worked: 1.28,
         description: 'Revisão do projeto'
       },
       {
         activity_date: '2025-10-18',
+        title: 'Ajuste de desenho',
         hours_worked: 2.5,
         description: 'Ajuste de desenho'
       }
@@ -37,6 +39,7 @@ describe('parseDailyActivityPdfText', () => {
     ).toEqual([
       {
         activity_date: '2025-10-17',
+        title: 'Inspeção inicial e conferência de medidas',
         hours_worked: 1.5,
         description: 'Inspeção inicial e conferência de medidas'
       }
@@ -54,6 +57,7 @@ describe('parseDailyActivityPdfText', () => {
     ).toEqual([
       {
         activity_date: '2025-10-17',
+        title: 'Inspeção da peça',
         hours_worked: 1.25,
         description: 'Inspeção da peça'
       }
@@ -70,6 +74,7 @@ describe('parseDailyActivityPdfText', () => {
     ).toEqual([
       {
         activity_date: '2025-10-25',
+        title: 'ESP32 para com o Broker MQTT e leitura do Software a partir desse broker',
         hours_worked: 4,
         description: 'ESP32 para com o Broker MQTT e leitura do Software a partir desse broker'
       }

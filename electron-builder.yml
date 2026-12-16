@@ -1,4 +1,4 @@
-appId: com.electron.app
+appId: com.gestorprojetos.app
 productName: gestor-projetos
 directories:
   buildResources: build
@@ -33,11 +33,10 @@ linux:
     - AppImage
     - snap
     - deb
-  maintainer: electronjs.org
+  maintainer: Gestor de Projetos
   category: Utility
 appImage:
   artifactName: ${name}-${version}.${ext}
 npmRebuild: false
-publish:
-  provider: generic
-  url: https://example.com/auto-updates
+# Sem bloco publish: não há auto-update configurado (Sprint 3 - release).
+# Não usar URL placeholder (ex.: example.com) em builds distribuídos.

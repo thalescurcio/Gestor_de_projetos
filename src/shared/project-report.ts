@@ -9,6 +9,7 @@ export interface ProjectReportActivity {
   start_time: string | null
   end_time: string | null
   collaborator_name: string | null
+  title: string
   description: string
   hours_worked: number
   total_payment: number

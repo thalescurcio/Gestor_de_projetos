@@ -764,6 +764,7 @@ function isDailyActivity(value: unknown): value is DailyActivity {
     typeof activity.activity_date === 'string' &&
     (activity.start_time === null || typeof activity.start_time === 'string') &&
     (activity.end_time === null || typeof activity.end_time === 'string') &&
+    typeof activity.title === 'string' &&
     typeof activity.description === 'string' &&
     typeof activity.hours_worked === 'number' &&
     Number.isFinite(activity.hours_worked) &&

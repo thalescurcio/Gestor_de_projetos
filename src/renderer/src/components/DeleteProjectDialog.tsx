@@ -12,7 +12,7 @@ interface DeleteProjectDialogProps {
 const deletedItems = [
   'Despesas e comprovantes anexados',
   'Atividades do diário e pagamentos registrados',
-  'Relatórios de reunião',
+  'Relatórios de eventos',
   'Eventos da agenda',
   'Etapas burocráticas',
   'Vínculos e tarefas da equipe',

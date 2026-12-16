@@ -208,7 +208,7 @@ export function useProjectWorkspace(projectId: number): UseProjectWorkspaceResul
       if (teamResult.ok) setTeam(teamResult.value)
       else failures.push('equipe')
       if (meetingsResult.ok) setMeetings(sortByDateDescending(meetingsResult.value, 'meeting_date'))
-      else failures.push('reuniões')
+      else failures.push('eventos')
       if (activitiesResult.ok)
         setActivities(sortDailyActivitiesByDate(activitiesResult.value, 'desc'))
       else failures.push('atividades')

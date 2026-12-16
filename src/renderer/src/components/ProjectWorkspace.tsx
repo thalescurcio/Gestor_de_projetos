@@ -44,7 +44,7 @@ interface ProjectWorkspaceProps {
 const tabs: { id: ProjectWorkspaceTab; label: string }[] = [
   { id: 'dashboard', label: 'Resumo' },
   { id: 'team', label: 'Equipe' },
-  { id: 'meetings', label: 'Reuniões' },
+  { id: 'meetings', label: 'Eventos' },
   { id: 'agenda', label: 'Agenda' },
   { id: 'daily-log', label: 'Diário' },
   { id: 'expenses', label: 'Despesas' },

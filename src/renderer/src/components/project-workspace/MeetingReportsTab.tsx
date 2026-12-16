@@ -122,7 +122,7 @@ export function MeetingReportsTab({
     setError(null)
 
     if (!title.trim()) {
-      setError('Informe um título para a reunião.')
+      setError('Informe um título para o evento.')
       return
     }
     if (!report.trim()) {
@@ -130,7 +130,7 @@ export function MeetingReportsTab({
       return
     }
     if ((startTime === '') !== (endTime === '')) {
-      setError('Informe o horário de início e de término da reunião, ou deixe ambos vazios.')
+      setError('Informe o horário de início e de término do evento, ou deixe ambos vazios.')
       return
     }
     if (startTime && endTime && getTimeRangeDurationHours(startTime, endTime) === null) {
@@ -174,22 +174,22 @@ export function MeetingReportsTab({
     <section className="projects-panel" aria-labelledby="meetings-heading">
       <div className="panel-heading workspace-panel-heading">
         <div>
-          <h3 id="meetings-heading">Relatórios de reuniões</h3>
-          <p>Registre a data e os principais pontos de cada reunião.</p>
+          <h3 id="meetings-heading">Relatórios de eventos</h3>
+          <p>Registre a data e os principais pontos de cada evento.</p>
         </div>
         {!isFormOpen && (
           <button className="primary-button" type="button" onClick={openCreateForm}>
-            Nova reunião
+            Novo evento
           </button>
         )}
       </div>
 
       {isFormOpen && (
         <form className="workspace-form" onSubmit={handleSubmit}>
-          <h4>{editingReport ? 'Editar relatório' : 'Novo relatório de reunião'}</h4>
+          <h4>{editingReport ? 'Editar relatório' : 'Novo relatório de evento'}</h4>
           <div className="workspace-form-grid">
             <div className="form-field">
-              <label htmlFor="meeting-date">Data da reunião</label>
+              <label htmlFor="meeting-date">Data do evento</label>
               <input
                 id="meeting-date"
                 type="date"
@@ -277,7 +277,7 @@ export function MeetingReportsTab({
             onCustomEndDateChange={setMeetingFilterEndDate}
             search={meetingSearch}
             onSearchChange={setMeetingSearch}
-            searchLabel="Buscar reunião"
+            searchLabel="Buscar evento"
             searchPlaceholder="Assunto ou conteúdo do relatório"
             onClearFilters={hasActiveMeetingFilters ? clearMeetingFilters : undefined}
           />
@@ -291,7 +291,7 @@ export function MeetingReportsTab({
       )}
 
       {reports.length === 0 ? (
-        <p className="notice empty-notice">Nenhum relatório de reunião cadastrado.</p>
+        <p className="notice empty-notice">Nenhum relatório de evento cadastrado.</p>
       ) : filteredReports.length === 0 ? (
         <p className="notice empty-notice">Nenhum relatório encontrado neste filtro.</p>
       ) : (
@@ -366,7 +366,7 @@ export function MeetingReportsTab({
 
       {reportToDelete && (
         <ConfirmDialog
-          title="Excluir relatório de reunião"
+          title="Excluir relatório de evento"
           message={
             <>
               Excluir o relatório <strong>{reportToDelete.title}</strong> de{' '}

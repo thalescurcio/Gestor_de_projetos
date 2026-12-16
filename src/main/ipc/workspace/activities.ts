@@ -44,15 +44,16 @@ export function registerDailyActivityHandlers(database: Database.Database): void
           string | null,
           string | null,
           string,
+          string,
           number,
           number,
           number
         ]
       >(
         `INSERT INTO daily_activities (
-           project_id, collaborator_id, activity_date, start_time, end_time, description,
+           project_id, collaborator_id, activity_date, start_time, end_time, title, description,
            hours_worked, hourly_rate_snapshot, total_payment
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         input.project_id,
@@ -60,6 +61,7 @@ export function registerDailyActivityHandlers(database: Database.Database): void
         input.activity_date,
         input.start_time,
         input.end_time,
+        input.title,
         input.description,
         input.hours_worked,
         hourlyRateSnapshot,
@@ -76,19 +78,21 @@ export function registerDailyActivityHandlers(database: Database.Database): void
 
     const hourlyRateSnapshot = getHourlyRateSnapshot(database, input.collaborator_id)
     const findDuplicate = database.prepare<
-      [number, number, string, string, number],
+      [number, number, string, string, string, number],
       { id: number }
     >(
       `SELECT id FROM daily_activities
          WHERE project_id = ? AND collaborator_id = ? AND activity_date = ?
-           AND description = ? AND hours_worked = ?
+           AND title = ? AND description = ? AND hours_worked = ?
          LIMIT 1`
     )
-    const insert = database.prepare<[number, number, string, string, number, number, number]>(
+    const insert = database.prepare<
+      [number, number, string, string, string, number, number, number]
+    >(
       `INSERT INTO daily_activities (
-           project_id, collaborator_id, activity_date, description,
+           project_id, collaborator_id, activity_date, title, description,
            hours_worked, hourly_rate_snapshot, total_payment
-         ) VALUES (?, ?, ?, ?, ?, ?, ?)`
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
     )
 
     return database
@@ -97,11 +101,13 @@ export function registerDailyActivityHandlers(database: Database.Database): void
         let skippedDuplicates = 0
 
         for (const activity of activities) {
+          const title = activity.title.trim()
           const description = activity.description.trim()
           const duplicate = findDuplicate.get(
             input.project_id,
             input.collaborator_id,
             activity.activity_date,
+            title,
             description,
             activity.hours_worked
           )
@@ -115,6 +121,7 @@ export function registerDailyActivityHandlers(database: Database.Database): void
             input.project_id,
             input.collaborator_id,
             activity.activity_date,
+            title,
             description,
             activity.hours_worked,
             hourlyRateSnapshot,
@@ -160,6 +167,7 @@ export function registerDailyActivityHandlers(database: Database.Database): void
           string | null,
           string | null,
           string,
+          string,
           number,
           number,
           number,
@@ -170,8 +178,8 @@ export function registerDailyActivityHandlers(database: Database.Database): void
       >(
         `UPDATE daily_activities
          SET collaborator_id = ?, activity_date = ?, start_time = ?, end_time = ?,
-             description = ?, hours_worked = ?, hourly_rate_snapshot = ?, total_payment = ?,
-             updated_at = CURRENT_TIMESTAMP
+             title = ?, description = ?, hours_worked = ?, hourly_rate_snapshot = ?,
+             total_payment = ?, updated_at = CURRENT_TIMESTAMP
          WHERE id = ? AND project_id = ?`
       )
       .run(
@@ -179,6 +187,7 @@ export function registerDailyActivityHandlers(database: Database.Database): void
         input.activity_date,
         input.start_time,
         input.end_time,
+        input.title,
         input.description,
         input.hours_worked,
         hourlyRateSnapshot,
@@ -220,6 +229,7 @@ function isDailyActivityInput(value: unknown): value is DailyActivityInput {
     (record.collaborator_id === null || isPositiveId(record.collaborator_id)) &&
     isDateString(record.activity_date) &&
     isValidOptionalTimeRange(record.start_time, record.end_time) &&
+    typeof record.title === 'string' &&
     typeof record.description === 'string' &&
     typeof record.hours_worked === 'number' &&
     Number.isFinite(record.hours_worked) &&
@@ -251,18 +261,28 @@ function validateDailyActivityImportInput(value: unknown): DailyActivityImportIn
   const activities = rawActivities.map((rawActivity, index) => {
     const activity = asRecord(rawActivity)
     const activityDate = activity?.activity_date
+    const title = activity?.title
     const description = activity?.description
     const hoursWorked = activity?.hours_worked
 
     if (
       activity === null ||
       !isDateString(activityDate) ||
+      typeof title !== 'string' ||
       typeof description !== 'string' ||
       typeof hoursWorked !== 'number' ||
       !Number.isFinite(hoursWorked) ||
       hoursWorked < 0
     ) {
       throw new Error(`Os dados da atividade na linha ${index + 2} são inválidos.`)
+    }
+
+    const normalizedTitle = title.trim()
+    if (!normalizedTitle) {
+      throw new Error(`Informe o título da atividade na linha ${index + 2}.`)
+    }
+    if (normalizedTitle.length > 200) {
+      throw new Error(`O título da atividade na linha ${index + 2} excede 200 caracteres.`)
     }
 
     const normalizedDescription = description.trim()
@@ -272,6 +292,7 @@ function validateDailyActivityImportInput(value: unknown): DailyActivityImportIn
 
     return {
       activity_date: activityDate,
+      title: normalizedTitle,
       description: normalizedDescription,
       hours_worked: hoursWorked
     }
@@ -285,7 +306,15 @@ function validateDailyActivityImportInput(value: unknown): DailyActivityImportIn
 }
 
 function validateDailyActivityInput(input: DailyActivityInput): DailyActivityInput {
-  const validatedInput = { ...input, description: input.description.trim() }
+  const validatedInput = {
+    ...input,
+    title: input.title.trim(),
+    description: input.description.trim()
+  }
+  if (!validatedInput.title) throw new Error('Informe o título da atividade.')
+  if (validatedInput.title.length > 200) {
+    throw new Error('O título da atividade excede o limite de 200 caracteres.')
+  }
   if (!validatedInput.description) throw new Error('Descreva o que foi feito nesta data.')
   if (validatedInput.description.length > 5000) {
     throw new Error('A descrição da atividade excede o limite de 5000 caracteres.')
@@ -317,7 +346,7 @@ function listDailyActivities(database: Database.Database, projectId: number): Da
   return database
     .prepare<[number], DailyActivity>(
       `SELECT a.id, a.project_id, a.collaborator_id, c.name AS collaborator_name,
-              a.activity_date, a.start_time, a.end_time, a.description, a.hours_worked,
+              a.activity_date, a.start_time, a.end_time, a.title, a.description, a.hours_worked,
               a.hourly_rate_snapshot,
               a.total_payment, a.created_at, a.updated_at
        FROM daily_activities a
@@ -337,7 +366,7 @@ function getDailyActivity(
   const activity = database
     .prepare<[number, number], DailyActivity>(
       `SELECT a.id, a.project_id, a.collaborator_id, c.name AS collaborator_name,
-              a.activity_date, a.start_time, a.end_time, a.description, a.hours_worked,
+              a.activity_date, a.start_time, a.end_time, a.title, a.description, a.hours_worked,
               a.hourly_rate_snapshot,
               a.total_payment, a.created_at, a.updated_at
        FROM daily_activities a
